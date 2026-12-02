@@ -45,7 +45,10 @@ public static class DependencyInjection
         services.AddScoped<CustomerService>();
         services.AddScoped<IOrderData, EfOrderData>();
         services.AddScoped<OrderService>();
+        services.AddScoped<IRevenueQuery, OrderInventory.Infrastructure.Reporting.SqlRevenueQuery>();
+        services.AddScoped<OrderInventory.Application.Reporting.RevenueReadService>();
         services.AddScoped<OrderSeedService>();
+        services.AddScoped<RevenueSeedService>();
         return services;
     }
 }
