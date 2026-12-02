@@ -1,14 +1,16 @@
 # Order & Inventory API
 
-REST API ASP.NET Core cho một cửa hàng. Hiện có nền tảng bốn tầng, đăng nhập JWT, quản trị tài khoản, CRUD danh mục/sản phẩm/khách hàng, lịch sử thay đổi khách hàng, sổ tồn kho, tạo đơn nguyên tử, tra cứu đơn có phân trang/lọc/sắp xếp và vòng đời hoàn tất/hủy đơn có hoàn kho nguyên tử. Báo cáo còn thuộc bước tiếp theo.
+REST API ASP.NET Core cho một cửa hàng: đăng nhập JWT, quản trị tài khoản, CRUD danh mục/sản phẩm/khách hàng, lịch sử thay đổi khách hàng, sổ tồn kho, tạo đơn nguyên tử, tra cứu đơn có phân trang/lọc/sắp xếp, hoàn tất/hủy đơn có hoàn kho và báo cáo doanh thu ngày/tháng/top sản phẩm chỉ Admin. Kết quả kiểm chứng được giữ trong report thực thi riêng.
 
-- [COMET System Design](docs/system-design.md): requirement/UC/BR, quyết định Identity đã chốt và thiết kế Proposed/TBD còn lại.
+- [COMET System Design](docs/system-design.md): requirement/UC/BR, quyết định nghiệp vụ đã chốt, executable owners và thiết kế Proposed/TBD còn lại.
 
 Tests, scripts hỗ trợ, kế hoạch và hướng dẫn làm việc nội bộ được giữ riêng trên máy, không nằm trong repository này. Solution chỉ chứa các project chạy ứng dụng và migrator.
 
 ## Chuẩn bị
 
-Cần .NET SDK **10.0.403** theo [global.json](global.json) để build bằng SDK; Docker Desktop với engine **Linux/amd64** và Docker Compose để chạy container. Phiên bản NuGet nằm trong [Directory.Packages.props](Directory.Packages.props); SQL Server và container images được pin trong [compose.yaml](compose.yaml) và [Dockerfile](Dockerfile).
+Cần Docker Desktop với engine **Linux/amd64** đang hoạt động và Docker Compose hỗ trợ `--wait` để chạy container. Docker cần đủ RAM cho SQL Server với giới hạn trong [compose.yaml](compose.yaml), API và quá trình build; các port local đã chọn phải còn trống. Build container dùng SDK đã pin, không cần .NET SDK hoặc user-secrets có sẵn trên máy host.
+
+Nếu build/chạy trực tiếp bằng SDK, cài .NET SDK **10.0.403** theo [global.json](global.json). Phiên bản NuGet nằm trong [Directory.Packages.props](Directory.Packages.props); SQL Server và container images được pin trong Compose và [Dockerfile](Dockerfile).
 
 Chạy các lệnh từ repository root với SDK đúng phiên bản có trong PATH:
 
@@ -27,7 +29,7 @@ Tạo `.env` từ [.env.example](.env.example) nếu chưa có:
 if (-not (Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Chỉnh `.env` riêng trên máy: thay các placeholder bằng username Admin/Staff khác nhau, mật khẩu ngẫu nhiên dài 12–128 ký tự và đáp ứng độ phức tạp SQL Server cho `SQL_SA_PASSWORD`. `JWT_SIGNING_KEY_BASE64` phải là Base64 của ít nhất 32 byte ngẫu nhiên mật mã. Có thể tạo key riêng trong PowerShell bằng `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))`. Giữ bí mật các giá trị này; `.env` đã bị ignore. Các giá trị cấu hình khác có mặc định trong file mẫu.
+Chỉnh `.env` riêng trên máy: thay mọi placeholder bằng username Admin/Staff khác nhau và mật khẩu ngẫu nhiên dài 12–128 ký tự. Username phải dài 3–64 ký tự ASCII, bắt đầu bằng chữ/số, phần còn lại chỉ thêm `_`, `.` hoặc `-`. `SQL_SA_PASSWORD` cần ít nhất ba nhóm trong chữ hoa, chữ thường, số và ký hiệu. `JWT_SIGNING_KEY_BASE64` phải là Base64 của ít nhất 32 byte ngẫu nhiên mật mã; có thể tạo riêng bằng PowerShell 7: `[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(64))`. Giữ bí mật các giá trị này; `.env` đã bị ignore. Nhập giá trị theo cú pháp `.env` của Compose, dùng nháy đơn nếu mật khẩu chứa `$` hoặc `#` để tránh nội suy/cắt giá trị. Các giá trị cấu hình khác có mặc định trong file mẫu.
 
 Sau khi hoàn tất cấu hình:
 
@@ -40,6 +42,10 @@ Chạy Compose khi Docker engine đã phản hồi bình thường. Mặc địn
 
 Đọc thông tin đăng nhập Admin/Staff từ `.env` **riêng trên máy** để dùng Swagger/HTTP client. Không đưa mật khẩu, hash hay token vào tài liệu, log, ảnh chụp hoặc báo cáo. `.env.example` chỉ là mẫu cấu hình, không chứa thông tin đăng nhập dùng được.
 
+Trong Swagger, thực hiện `POST /api/v1/auth/login` bằng tài khoản Admin, lấy `accessToken` rồi nhập token vào **Authorize → Bearer**. Gọi API được bảo vệ; sau đó đăng nhập Staff và thay token để kiểm quyền. HTTP client gửi header `Authorization: Bearer <accessToken>`. Token hết hạn cần đăng nhập lại.
+
+Để thử từ dữ liệu trống mà giữ môi trường đang dùng, chọn Compose project mới (`COMPOSE_PROJECT_NAME`) cùng `API_PORT`/`SQL_PORT` còn trống trong cấu hình riêng. Volume gắn với project; dùng lại cùng project để kiểm restart. Không dùng volume phát triển làm fixture nghiệm thu và không xóa volume để sửa lỗi startup.
+
 Nếu chạy API bằng SDK thay vì container, cấp `ConnectionStrings:Database`, `Jwt:*` và `Bootstrap:*` qua biến môi trường hoặc user-secrets ID `order-inventory-local`; SDK không tự đọc file `.env`. Với SQL container mặc định, dùng host `127.0.0.1,14333`. Các field tương ứng được mô tả trong `.env.example` và [cấu hình Infrastructure](src/OrderInventory.Infrastructure/DependencyInjection.cs).
 
 ```powershell
@@ -50,7 +56,9 @@ $env:ASPNETCORE_URLS = 'http://localhost:8080'
 dotnet run --project src/OrderInventory.Api
 ```
 
-API yêu cầu migration đã áp dụng và có Admin active trước khi nhận request. Readiness container dùng CLI riêng trong [HealthProbe](src/OrderInventory.Api/Hosting/HealthProbe.cs); không có anonymous health endpoint. Volume SQL giữ dữ liệu qua restart; README không yêu cầu xóa volume để khôi phục môi trường.
+API yêu cầu migration đã áp dụng và có Admin active trước khi nhận request. Readiness container dùng CLI riêng trong [HealthProbe](src/OrderInventory.Api/Hosting/HealthProbe.cs); không có anonymous health endpoint. Volume SQL giữ dữ liệu qua restart. Chạy lại cùng lệnh Compose trên cùng project để áp dụng migration/seed mới; seed marker giữ dữ liệu đã sửa và không reset mật khẩu, tồn kho hay đơn hàng.
+
+Nếu startup thất bại, xem `docker compose ps -a` để xác định service dừng/unhealthy. Docker chưa phản hồi cần khôi phục engine Linux; lỗi biến bắt buộc cần sửa `.env` rồi chạy lại `config --quiet`; SQL chưa healthy hoặc migrator thoát khác 0 cần xử lý service đó trước API. Kiểm tra log riêng trên máy và loại secret/PII trước khi chia sẻ. Không in expanded Compose config, không bỏ qua migrator và không reset database/volume. Đổi mật khẩu bootstrap trong `.env` sau khi đã có marker không đổi tài khoản đã seed; cần dùng thông tin đăng nhập hiện hành.
 
 ## API hiện có
 
@@ -64,11 +72,13 @@ Contract DTO/validation thuộc [Application Identity](src/OrderInventory.Applic
 | POST | `/api/v1/users` | UC-USR04 | Admin; 201 `UserDto` và Location |
 | PATCH | `/api/v1/users/{id}/role` | UC-USR05 | Admin; 200 `UserDto` |
 | PATCH | `/api/v1/users/{id}/active` | UC-USR06 | Admin; 200 `UserDto` |
-| GET | `/api/v1/categories`, `/api/v1/categories/{id}` | UC-CAT01/02 | Admin/Staff; 200 |
+| GET | `/api/v1/categories` | UC-CAT01 | Admin/Staff; 200 |
+| GET | `/api/v1/categories/{id}` | UC-CAT02 | Admin/Staff; 200 |
 | POST | `/api/v1/categories` | UC-CAT03 | Admin; 201 + Location |
 | PUT | `/api/v1/categories/{id}` | UC-CAT04 | Admin; 200 |
 | DELETE | `/api/v1/categories/{id}` | UC-CAT05 | Admin; 204, kể cả xóa lặp |
-| GET | `/api/v1/products`, `/api/v1/products/{id}` | UC-PRD01/02 | Admin/Staff; 200 |
+| GET | `/api/v1/products` | UC-PRD01 | Admin/Staff; 200 |
+| GET | `/api/v1/products/{id}` | UC-PRD02 | Admin/Staff; 200 |
 | POST | `/api/v1/products` | UC-PRD03 | Admin; 201 + Location, tồn 0 |
 | PUT | `/api/v1/products/{id}` | UC-PRD04 | Admin; 200, giữ SKU |
 | DELETE | `/api/v1/products/{id}` | UC-PRD05 | Admin; 204, kể cả xóa lặp |
@@ -76,7 +86,8 @@ Contract DTO/validation thuộc [Application Identity](src/OrderInventory.Applic
 | POST | `/api/v1/inventory/receipts` | UC-INV02 | Admin/Staff; 200 `MovementDto` |
 | POST | `/api/v1/inventory/adjustments` | UC-INV03 | Admin; 200 `MovementDto` |
 | GET | `/api/v1/inventory/movements` | UC-INV04 | Admin/Staff; 200, gồm lịch sử product đã xóa |
-| GET | `/api/v1/customers`, `/api/v1/customers/{id}` | UC-CUS01/02 | Admin/Staff; 200, ẩn customer đã xóa |
+| GET | `/api/v1/customers` | UC-CUS01 | Admin/Staff; 200, ẩn customer đã xóa |
+| GET | `/api/v1/customers/{id}` | UC-CUS02 | Admin/Staff; 200, ẩn customer đã xóa |
 | POST | `/api/v1/customers` | UC-CUS03 | Admin/Staff; 201 + Location |
 | PUT | `/api/v1/customers/{id}` | UC-CUS04 | Admin/Staff; 200, thay thế toàn bộ profile |
 | DELETE | `/api/v1/customers/{id}` | UC-CUS05 | Admin; 204, kể cả xóa lặp |
@@ -91,7 +102,7 @@ Access JWT có hạn 30 phút, không refresh token. Đổi role hoặc active s
 
 Catalog/kho dùng số lượng nguyên và giá VND nguyên dương; phần lẻ bị từ chối. SKU trim/uppercase, không đổi sau tạo và không tái sử dụng sau xóa mềm. Category còn active product/product còn tồn trả 409 khi xóa. Điều chỉnh nhận signed delta khác 0 và lý do; mỗi thay đổi tồn ghi một movement trong cùng transaction, không tự retry khi mất phản hồi. Các bounds/query allowlist thuộc [CatalogRules](src/OrderInventory.Domain/Catalog/CatalogRules.cs), [CatalogValidation](src/OrderInventory.Application/Catalog/CatalogValidation.cs) và [Inventory contracts](src/OrderInventory.Application/Inventory/Contracts.cs); Swagger mô tả input limits qua [CatalogSchemaFilter](src/OrderInventory.Api/OpenApi/CatalogSchemaFilter.cs).
 
-Ví dụ query sản phẩm: `/api/v1/products?categoryId=1&minPrice=10000&inStock=true&sort=-unitPrice&page=1&pageSize=20`. History hỗ trợ `productId`, `actorId`, `type=Receipt|Adjustment`, `from`/`to` theo khoảng `[from,to)` và sort `id`/`occurredAt` có dấu `-` để đảo chiều. Không nhận actor hoặc tồn hiện tại từ payload catalog.
+Ví dụ query sản phẩm: `/api/v1/products?categoryId=1&minPrice=10000&inStock=true&sort=-unitPrice&page=1&pageSize=20`. History hỗ trợ `productId`, `actorId`, `type=Receipt|Adjustment|Sale|CancellationReturn`, `from`/`to` theo khoảng `[from,to)` và sort `id`/`occurredAt` có dấu `-` để đảo chiều. Không nhận actor hoặc tồn hiện tại từ payload catalog.
 
 Customer là dữ liệu khách hàng, không có tài khoản đăng nhập. Quyết định về trường/quyền/xóa/lịch sử nằm trong [COMET](docs/system-design.md#17-business-rule-register); DTO/query và validation thuộc [Customer contracts](src/OrderInventory.Application/Customers/Contracts.cs), [CustomerRules](src/OrderInventory.Domain/Customers/CustomerRules.cs), [CustomerValidation](src/OrderInventory.Application/Customers/CustomerValidation.cs); routing thuộc [CustomersController](src/OrderInventory.Api/Controllers/CustomersController.cs). Phone/email không cần duy nhất. PUT thay thế profile; optional bị bỏ qua hoặc rỗng sẽ thành null.
 
@@ -103,7 +114,7 @@ Ví dụ tìm khách: `/api/v1/customers?search=An&sort=name&page=1&pageSize=20`
 
 POST tạo đơn không có idempotency key và không tự retry. Nếu lỗi tại commit trả 503 `commit_outcome_unknown`, `orderId` và traceId để đối soát bằng GET trước khi gửi lại. Khi mất toàn bộ phản hồi mạng, không thể suy ra đơn chưa được lưu. GET dùng retained snapshots, không phụ thuộc Product/Customer còn active. Customer contact không được sao chép vào DTO đơn.
 
-Quyết định lifecycle nằm trong [COMET — Business rules](docs/system-design.md#17-business-rule-register). Hoàn tất chuyển Pending → Completed, không đổi tồn/lịch sử kho; `completedAt` và `completedBy` lấy từ server. Gọi hoàn tất lặp trả 200, giữ nguyên audit gốc. Staff hoàn tất đơn người khác trả 403; không tìm thấy đơn trả 404; trạng thái không hợp lệ trả 409 `invalid_order_state`. Commit chưa rõ kết quả dùng cùng contract 503/đối soát, không tự retry. Owners là [OrderLifecyclePolicy](src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs), [OrderService](src/OrderInventory.Application/Orders/OrderService.cs) và [EfOrderData](src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs). Hủy chỉ áp dụng Pending, hoàn lượng gốc một lần cùng transaction với trạng thái và `CancellationReturn`; vẫn hoàn được Product đã xóa mềm. `cancelledAt`/`cancelledBy` lấy từ server, `cancellationReason` giữ lý do ban đầu. Lý do là lựa chọn kỹ thuật Selected: optional, trim tối đa512 ký tự, blank→null; request cần JSON body, `{}` hợp lệ. Lặp hủy trả200 giữ audit/reason gốc; hủy Completed hoặc complete Cancelled trả409. Chính sách doanh thu chưa được duyệt.
+Quyết định lifecycle nằm trong [COMET — Business rules](docs/system-design.md#17-business-rule-register). Hoàn tất chuyển Pending → Completed, không đổi tồn/lịch sử kho; `completedAt` và `completedBy` lấy từ server. Gọi hoàn tất lặp trả 200, giữ nguyên audit gốc. Staff hoàn tất đơn người khác trả 403; không tìm thấy đơn trả 404; trạng thái không hợp lệ trả 409 `invalid_order_state`. Commit chưa rõ kết quả dùng cùng contract 503/đối soát, không tự retry. Owners là [OrderLifecyclePolicy](src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs), [OrderService](src/OrderInventory.Application/Orders/OrderService.cs) và [EfOrderData](src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs). Hủy chỉ áp dụng Pending, hoàn lượng gốc một lần cùng transaction với trạng thái và `CancellationReturn`; vẫn hoàn được Product đã xóa mềm. `cancelledAt`/`cancelledBy` lấy từ server, `cancellationReason` giữ lý do ban đầu. Lý do là lựa chọn kỹ thuật Selected: optional, trim tối đa512 ký tự, blank→null; request cần JSON body, `{}` hợp lệ. Lặp hủy trả200 giữ audit/reason gốc; hủy Completed hoặc complete Cancelled trả409. Chính sách doanh thu được xác nhận riêng tại [COMET — Business rules](docs/system-design.md#17-business-rule-register).
 
 List/query contract thuộc [OrderQueryValidation](src/OrderInventory.Application/Orders/OrderQueryValidation.cs), [DTO](src/OrderInventory.Application/Orders/Contracts.cs), [SQL adapter](src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs) và [OpenAPI metadata](src/OrderInventory.Api/OpenApi/OrderListOperationFilter.cs). Ví dụ `/api/v1/orders?search=DEMO-ORDER-ITEM&sort=-createdAt&page=1&pageSize=20`. List trả summary + lineCount, dùng detail để đọc các dòng snapshot; không trả contact Customer. Search tìm SKU/tên snapshot nên vẫn tìm được đơn sau khi Product đổi tên hoặc bị xóa mềm.
 
@@ -111,7 +122,7 @@ Page mặc định1, size20/max100; sort `id`, `createdAt`, `total` và chiều 
 
 [OrderInventory.sln](OrderInventory.sln) gồm API → Application → Domain, Infrastructure triển khai các port của Application; Domain không phụ thuộc tầng khác. [DbMigrator](tools/OrderInventory.DbMigrator/Program.cs) là công cụ migration/seed, không phải tầng nghiệp vụ mới. [BootstrapSeedService](src/OrderInventory.Application/Seeding/BootstrapSeedService.cs) sở hữu transaction cho dữ liệu tài khoản và marker seed.
 
-ERD phản ánh schema hiện có. Mapping thuộc [DbContext](src/OrderInventory.Infrastructure/Persistence/OrderInventoryDbContext.cs) và [configurations](src/OrderInventory.Infrastructure/Persistence/Configurations); lịch sử schema tại [migrations](src/OrderInventory.Infrastructure/Persistence/Migrations).
+ERD phản ánh các bảng ứng dụng; bảng `__EFMigrationsHistory` do EF quản lý không vẽ ở đây. Mapping/FK/index/check thuộc [DbContext](src/OrderInventory.Infrastructure/Persistence/OrderInventoryDbContext.cs) và [configurations](src/OrderInventory.Infrastructure/Persistence/Configurations); lịch sử schema tại [migrations](src/OrderInventory.Infrastructure/Persistence/Migrations). Các FK giữ lịch sử bằng Restrict. Một balance/product và ít nhất một line/order được Application tạo cùng transaction; FK riêng không ép parent phải có child. Soft delete giữ record, còn đơn cũ đọc snapshot. InventoryMovement dùng composite FK `(OrderLineId, ProductId)` để giữ đúng nguồn, cùng filtered unique `(OrderLineId, Type)` để mỗi dòng có tối đa một Sale và một CancellationReturn. Index báo cáo được sở hữu bởi [OrderConfiguration](src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs).
 
 ```mermaid
 erDiagram
@@ -173,7 +184,9 @@ erDiagram
     Categories {
         int Id PK
         nvarchar Name
+        nvarchar Description "optional"
         bit IsDeleted
+        datetimeoffset CreatedAt
         rowversion RowVersion
     }
     Products {
@@ -181,8 +194,10 @@ erDiagram
         int CategoryId FK
         nvarchar Sku UK
         nvarchar Name
+        nvarchar Description "optional"
         decimal UnitPrice "whole VND"
         bit IsDeleted
+        datetimeoffset CreatedAt
         rowversion RowVersion
     }
     InventoryBalances {
@@ -223,6 +238,20 @@ erDiagram
 
 [OrderSeedService](src/OrderInventory.Application/Seeding/OrderSeedService.cs) tạo bộ demo riêng `DEMO-ORDER-ITEM` giá10.000 VND: receipt5, một đơn Pending quantity2/tổng20.000, tồn còn3. Customer/category riêng; không trừ/reset tồn coffee/tea hoặc dữ liệu cũ. Seed dùng chung transaction core của OrderService; Customer/audit/catalog/opening receipt/order/Sale và marker `v1/order-demo` cùng commit/rollback. Chạy lại không tạo thêm đơn hoặc reset chỉnh sửa. Nếu SKU đã được dùng nhưng chưa có marker, seed từ chối thay vì nhận nhầm dữ liệu người dùng. Đây là demo tạo đơn, chưa phải fixture doanh thu cho báo cáo.
 
+## Báo cáo doanh thu
+
+| Method | Route | UC | Quyền / kết quả |
+|---|---|---|---|
+| GET | `/api/v1/reports/revenue/daily` | UC-REP01 | Admin;200 RevenueReport |
+| GET | `/api/v1/reports/revenue/monthly` | UC-REP02 | Admin;200 RevenueReport |
+| GET | `/api/v1/reports/top-products` | UC-REP03 | Admin;200 TopProductsReport |
+
+Dùng `fromDate` và `toDate` dạng `YYYY-MM-DD`; khoảng gồm ngày đầu, loại ngày cuối, tối đa366 ngày theo Việt Nam UTC+7. Top nhận `topN` mặc định10, tối đa100. Policy ghi nhận Completed/CompletedAt, whole VND, zero buckets và ranking/nhãn lịch sử được xác nhận tại [COMET — BR-13/24/25](docs/system-design.md#17-business-rule-register). Query/response metadata và validation thuộc [Reporting contracts](src/OrderInventory.Application/Reporting/Contracts.cs), [RevenuePolicy](src/OrderInventory.Application/Reporting/RevenuePolicy.cs) và [RevenueReadService](src/OrderInventory.Application/Reporting/RevenueReadService.cs); route/security thuộc [ReportsController](src/OrderInventory.Api/Controllers/ReportsController.cs). Xem schema tại [OpenAPI JSON](http://localhost:8080/swagger/v1/swagger.json). Staff403; input sai400; aggregate quá giới hạn Selected28 chữ số trả409 `report_overflow`, cùng ProblemDetails chuẩn.
+
+[SqlRevenueQuery](src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) sở hữu SQL aggregate tham số hóa; [OrderConfiguration](src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs) và forward [RevenueIndexes](src/OrderInventory.Infrastructure/Persistence/Migrations/20261110185432_RevenueIndexes.cs) sở hữu filtered CompletedAt index kèm Total. Query-plan evidence thuộc report thực thi; không coi index hoặc source tồn tại là số đo hiệu năng.
+
+[RevenueSeedService](src/OrderInventory.Application/Seeding/RevenueSeedService.cs) sở hữu fixture riêng `REPORT-A`/`REPORT-B`, marker `v1/revenue-demo` và transaction chứa toàn bộ data/marker. Khoảng `fromDate=2026-01-31&toDate=2026-02-03` có oracle độc lập: ngày31/01 là70 VND,01/02 là150 VND,02/02 là0; tháng01 là70, tháng02 là150, tổng220 từ2 Completed. Top A quantity7/revenue120 với nhãn `Report A latest`, rồi B quantity4/revenue100; Pending và Cancelled bị loại. Seed có category/customer/receipts riêng, giữ nguyên dữ liệu demo cũ và dữ liệu đã sửa khi chạy lại. Oracle này là kỳ vọng fixture; kết quả chạy kiểm chứng nằm trong report thực thi.
+
 ## Kiểm tra
 
 Repository không phân phối test projects. Kiểm tra build bằng các lệnh ở phần chuẩn bị; kiểm tra model/migration bằng:
@@ -231,4 +260,8 @@ Repository không phân phối test projects. Kiểm tra build bằng các lện
 dotnet ef migrations has-pending-model-changes --project src/OrderInventory.Infrastructure --startup-project tools/OrderInventory.DbMigrator
 ```
 
-Sau khi Compose ready, dùng Swagger kiểm tra đăng nhập Admin/Staff, Admin gọi `GET /api/v1/users` trả 200 và Staff gọi cùng endpoint trả 403. `dotnet test` ở solution này không chạy các suite được giữ riêng trên máy. V1 chỉ chạy local, không gồm frontend, thanh toán online hay multi-tenant.
+Sau khi Compose ready, dùng Swagger kiểm tra đăng nhập Admin/Staff, Admin gọi `GET /api/v1/users` trả 200 và Staff gọi cùng endpoint trả 403. Admin đối chiếu bộ dữ liệu báo cáo bằng khoảng và oracle ở phần báo cáo; tạo đơn rồi complete/cancel để quan sát state/kho/history. Các thao tác smoke thay đổi dữ liệu local, nên dùng project riêng khi cần giữ dữ liệu demo.
+
+`dotnet test` ở solution phân phối này không chạy các suite được giữ riêng trên máy và không phải bằng chứng AC-10. Unit kiểm service/policy; các bảo đảm rollback, FK/unique, đồng thời và ledger cần SQL Server thật; HTTP tests kiểm JWT/quyền/DTO/ProblemDetails. Evidence unit/SQL/HTTP, race có đồng bộ và clean/restart Compose nằm trong report thực thi riêng. Không suy ra suite pass từ build hoặc Swagger smoke.
+
+V1 chỉ chạy local, không gồm frontend, thanh toán online hay multi-tenant. Không có idempotency key/automatic write retry, refresh token, restore soft delete hoặc reset password API. SLA, workload/latency QA-12, log retention và rate limit còn TBD; query-plan evidence không phải benchmark.

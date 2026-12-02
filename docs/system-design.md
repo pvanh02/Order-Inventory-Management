@@ -3,7 +3,7 @@
 | Metadata | Nội dung |
 |---|---|
 | Document type | Requirement & Design Specification, theo COMET (Collaborative Object Modeling and Architectural Design Method) |
-| Trạng thái | Identity, catalog, inventory và Customer CRUD/audit đã có source; Order create/list/detail và atomic demo seed đã có source; hoàn tất/hủy đơn và hoàn kho đã có source, báo cáo còn Proposed/TBD. Kết quả nghiệm thu nằm trong report, không suy ra từ mô hình |
+| Trạng thái | Các capability API v1 bên dưới đã Implemented; quyết định nghiệp vụ Confirmed và lựa chọn kỹ thuật Selected được ghi riêng. Kết quả nghiệm thu nằm trong report thực thi, không suy ra từ mô hình |
 | Đối tượng đọc | Người phát triển, người review và người đánh giá portfolio |
 | Nguồn yêu cầu | `brief.md` (local-only) và `AGENTS.md` (local-only) |
 | Mẫu trình bày | `report_template.md` (local-only), chỉ tham khảo bố cục và độ chi tiết |
@@ -19,7 +19,7 @@ Quy ước trạng thái áp dụng cho toàn bộ tài liệu:
 | **Proposed** | Phương án thiết kế để review, chưa phải quyết định đã được chấp thuận. |
 | **TBD** | Thiếu thông tin hoặc chưa chốt; phải giải quyết trước khi triển khai phần phụ thuộc. |
 
-Identity, catalog, inventory và Customer CRUD/audit có executable owners được dẫn bên dưới. Order create/list/detail, Customer bắt buộc và demo seed đã Implemented; lifecycle đã được user Confirmed; hoàn tất/hủy đơn và hoàn kho có source. Reporting vẫn **Proposed/TBD**, kể cả khi không lặp nhãn ở từng tên class/DTO/route. Policy Customer được user xác nhận riêng: bộ trường, quyền CRUD/xóa mềm và lịch sử thay đổi chỉ Admin đọc, không chứa bản sao thông tin liên hệ. Policy doanh thu chưa được chốt từ quyết định Customer hoặc lifecycle. [README](../README.md) là điểm vào chạy local, ERD hiện có và API hiện có; report thực thi giữ riêng trên máy.
+Identity, catalog, inventory và Customer CRUD/audit có executable owners được dẫn bên dưới. Order create/list/detail, Customer bắt buộc và demo seed đã Implemented; lifecycle đã được user Confirmed; hoàn tất/hủy đơn và hoàn kho có source. Reporting đã có policy **Confirmed** và executable owners; lựa chọn kỹ thuật **Selected**, kết quả kiểm chứng nằm trong report thực thi. Policy Customer được user xác nhận riêng: bộ trường, quyền CRUD/xóa mềm và lịch sử thay đổi chỉ Admin đọc, không chứa bản sao thông tin liên hệ. Policy doanh thu được user xác nhận riêng khi giao Reporting; không suy từ quyết định Customer hoặc lifecycle. [README](../README.md) là điểm vào chạy local, ERD hiện có và API hiện có; report thực thi giữ riêng trên máy.
 
 ## Table of Contents
 
@@ -39,19 +39,19 @@ Identity, catalog, inventory và Customer CRUD/audit có executable owners đư�
 
 Hệ thống cung cấp REST API cho một cửa hàng nhỏ quản lý danh mục, sản phẩm, tồn kho, khách hàng, đơn hàng và báo cáo doanh thu. Staff thực hiện nghiệp vụ hằng ngày; Admin quản trị dữ liệu và xem báo cáo. Mục tiêu portfolio ưu tiên tính đúng đắn, khả năng giải thích thiết kế và bằng chứng kiểm thử hơn số lượng tính năng.
 
-Tài liệu áp dụng COMET theo chuỗi: xác định actor và use case → phân tích đối tượng miền → phân bổ boundary/entity/control/application logic → mô hình tương tác và trạng thái → thiết kế kiến trúc → kiểm tra chất lượng và traceability. Đây là đầu vào cho việc chốt thiết kế và lập kế hoạch triển khai; không phải bằng chứng nghiệm thu sản phẩm.
+Tài liệu áp dụng COMET theo chuỗi: xác định actor và use case → phân tích đối tượng miền → phân bổ boundary/entity/control/application logic → mô hình tương tác và trạng thái → thiết kế kiến trúc → kiểm tra chất lượng và traceability. Tài liệu giữ contract, rationale và đường tới executable owners; không thay bằng chứng nghiệm thu sản phẩm.
 
 ### 1.2 Scope and Non-goals
 
-| Miền | Phạm vi Required của v1 | Điểm chưa chốt |
+| Miền | Phạm vi Required của v1 | Quyết định / owner hiện hành |
 |---|---|---|
 | Identity & Access | Đăng nhập username/password; access JWT 30 phút, không refresh; Admin quản lý tài khoản | Đã Confirmed: list/detail/create/change-role/set-active, bảo vệ Admin active cuối cùng; token cũ bị từ chối ở request kế tiếp sau thay đổi role/active |
 | Catalog | CRUD danh mục/sản phẩm, SKU duy nhất, giá, xóa mềm | Confirmed: SKU trim/uppercase, immutable và giữ unique sau xóa; category còn product active hoặc product còn tồn không được xóa |
 | Inventory | Một kho; xem tồn, nhập kho, điều chỉnh, lịch sử mỗi thay đổi | Confirmed: số lượng nguyên, nhập > 0; Admin/Staff xem lịch sử; chỉ Admin điều chỉnh delta khác 0 kèm lý do |
 | Customers | CRUD và lịch sử thay đổi chỉ Admin đọc | Fields/quyền/soft-delete/audit Confirmed; Customer bắt buộc trên Order Confirmed |
 | Orders | Tạo đơn nhiều dòng, xem đơn, hủy theo trạng thái; transaction và trừ kho | Lifecycle/quyền/hoàn kho Confirmed; complete/cancel/hoàn kho có source |
-| Reporting | Doanh thu theo ngày/tháng, top sản phẩm; chỉ Admin | Công thức, trạng thái được tính, mốc thời gian, tiêu chí xếp hạng |
-| Local delivery | Dockerfile, Docker Compose cho API + SQL Server, migration/seed tự động, Swagger, test, README | Manifest và bootstrap Identity đã có; startup đầy đủ và restart cần bằng chứng trong report |
+| Reporting | Doanh thu theo ngày/tháng, top sản phẩm; chỉ Admin | Policy Confirmed tại TBD-06 và BR-13/24/25; query/DTO owners bên dưới |
+| Local delivery | Dockerfile, Docker Compose cho API + SQL Server, migration/seed tự động, Swagger, test, README | Migrator và seed từng unit đã Implemented; clean startup/restart được đánh giá bằng report thực thi |
 
 **Ngoài v1:** frontend, thanh toán online, nhiều kho, multi-tenant, email/SMS, import/export CSV, message queue, caching và microservices. Không suy diễn thêm nhà cung cấp, đơn mua hàng, vận chuyển, khuyến mãi, thuế, trả hàng hay tự đăng ký tài khoản từ mẫu tham khảo. Các đặc tính này chưa được brief yêu cầu.
 
@@ -65,8 +65,8 @@ Tài liệu áp dụng COMET theo chuỗi: xác định actor và use case → p
 | Layers | API / Application / Domain / Infrastructure | Required |
 | Contracts & errors | DTO + validation; global exception handler trả ProblemDetails | Required; manual Application validation Selected, không FluentValidation/MediatR/generic repository |
 | API description | Swagger/OpenAPI | Required; anonymous UI/spec chỉ Development Confirmed; owner [Program](../src/OrderInventory.Api/Program.cs) |
-| Logging | Serilog | Required; sink, retention và mức log TBD-14 |
-| Reporting access | Stored procedure hoặc query tối ưu | Required có ít nhất một; lựa chọn TBD-06 |
+| Logging | Serilog | Required; console sink tại [Program](../src/OrderInventory.Api/Program.cs); SLA/retention/rate limit vẫn TBD-14 |
+| Reporting access | Stored procedure hoặc query tối ưu | Required; Selected SQL aggregate tham số hóa tại [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs), query plan theo report thực thi |
 | Tests | Unit test service layer | Required; `Application tests` (local-only), `SQL tests` (local-only), `HTTP tests` (local-only) hiện có |
 | Packaging | Dockerfile và Docker Compose | Required; single migrator trước API ready Selected; [README](../README.md) giữ hướng dẫn |
 
@@ -80,7 +80,7 @@ Tài liệu áp dụng COMET theo chuỗi: xác định actor và use case → p
 | On-hand / tồn kho | Số lượng hiện có của một sản phẩm trong kho duy nhất |
 | InventoryMovement | Bản ghi cho một lần thay đổi tồn kho, gồm chênh lệch và số dư sau chính cập nhật đó |
 | Order / OrderLine | Đơn hàng và dòng sản phẩm thuộc đơn |
-| Snapshot | Bản sao thông tin sản phẩm/giá tại thời điểm bán; cơ chế Proposed để giữ đúng đơn cũ |
+| Snapshot | SKU/tên/đơn giá tại thời điểm tạo đơn; policy Confirmed BR-15, được giữ trên OrderLine |
 | Soft delete | Đánh dấu ngừng hiển thị trong truy vấn nghiệp vụ thông thường, giữ dữ liệu lịch sử |
 | Atomicity | Toàn bộ thay đổi trong một transaction cùng commit hoặc cùng rollback |
 | Concurrency control | Cơ chế xử lý các yêu cầu đồng thời; transaction đơn thuần chưa xác định cơ chế này |
@@ -120,46 +120,46 @@ Các ID dưới đây đặt tên cho nội dung đã có trong nguồn, không 
 
 ### 1.6 Decision and TBD Register
 
-Register giữ nguyên ID để truy vết. Các dòng đã đóng một phần ghi rõ phạm vi Identity/catalog/inventory; phần còn mở tiếp tục chặn schema/contract phụ thuộc. User xác nhận trong lượt triển khai Phase 01–02: tập thao tác quản trị, bảo vệ Admin cuối cùng, username/password, access-only JWT 30 phút, hiệu lực token ở request kế tiếp và ngoại lệ Swagger Development. Phiên bản, schema và kỹ thuật bên dưới là lựa chọn của người triển khai, không ghi thành user Approved.
+Register giữ nguyên ID để truy vết cả sau khi quyết định được chốt. Các gate chức năng v1 đã có quyết định trong phạm vi bên dưới; vận hành/hiệu năng còn mở ở TBD-14. User Confirmed không đồng nghĩa kỹ thuật do người triển khai Selected hoặc test đã pass.
 
-| ID | Quyết định còn thiếu | Proposed để review | Phần phụ thuộc |
+| ID | Trạng thái quyết định | Contract / lựa chọn hiện hành | Executable owner / giới hạn |
 |---|---|---|---|
-| TBD-01 | **Selected cho stock writer** | ReadCommitted owner transaction, product update lock; conditional UPDATE + OUTPUT actual balance; movement cùng transaction, không commit/retry riêng | [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs); integration tạo đơn tranh tồn vẫn thuộc Phase 04 |
+| TBD-01 | **Selected / Implemented** | ReadCommitted owner transaction, product update lock; conditional UPDATE + OUTPUT actual balance; movement cùng transaction, không commit/retry riêng | [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs); dùng chung cho receipt/adjustment/sale/cancellation return |
 | TBD-02 | **Closed — user Confirmed lifecycle ownership** | Admin mọi đơn; Staff chỉ complete/cancel đơn mình tạo. Quyền đọc mọi đơn giữ nguyên | UC-ORD04/05 có source tại OrderLifecyclePolicy |
-| TBD-03 | **Closed — user Confirmed lifecycle** | Pending → Completed hoặc Cancelled, cả hai terminal; complete không đổi kho; cancel Pending hoàn đúng lượng một lần, kể cả product đã xóa mềm; không hủy Completed | Complete/cancel/hoàn kho có source; revenue vẫn TBD-06 |
+| TBD-03 | **Closed — user Confirmed lifecycle** | Pending → Completed hoặc Cancelled, cả hai terminal; complete không đổi kho; cancel Pending hoàn đúng lượng một lần, kể cả product đã xóa mềm; không hủy Completed | Complete/cancel/hoàn kho có source; revenue Confirmed riêng tại TBD-06 |
 | TBD-04 | **Catalog/Customer Confirmed** | Catalog policy giữ nguyên. Customer xóa mềm bởi Admin; ẩn list/detail, delete lặp 204; giữ record/history/reference, không dùng cho đơn mới | [CatalogService](../src/OrderInventory.Application/Catalog/CatalogService.cs), [CustomerService](../src/OrderInventory.Application/Customers/CustomerService.cs); Order reference/snapshots hiện có |
 | TBD-05 | **Closed cho Identity** | Confirmed: username/password, access JWT 30 phút, không refresh; đổi role/active thực sự làm token cũ bị từ chối ở request kế tiếp | UC-AUTH01, UC-USR05/06; [token validator](../src/OrderInventory.Api/Security/CurrentAccountTokenValidator.cs) |
-| TBD-06 | Định nghĩa và cách đọc báo cáo | Chỉ Completed; thời điểm completedAt; tổng quantity × unitPriceSnapshot; query tối ưu qua EF Core | UC-REP01/02/03, RevenuePolicy |
+| TBD-06 | **Closed — user Confirmed report policy** | Completed/CompletedAt; persisted snapshots, whole VND; ngày Việt Nam UTC+7, fromDate inclusive/toDate exclusive ≤366 ngày, zero buckets; top quantity DESC/revenue DESC/productId ASC, default10/max100; nhãn snapshot gần nhất theo CompletedAt/orderId/lineId DESC, giữ product đã xóa | UC-REP01/02/03; [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs), [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs), BR-13/24/25 |
 | TBD-07 | **Selected cho nền tảng dùng chung** | Service thuần + port chuyên biệt, manual Application validation; không MediatR/FluentValidation/generic repository | [Application](../src/OrderInventory.Application), [Infrastructure](../src/OrderInventory.Infrastructure) |
 | TBD-08 | **Quantity/whole VND và order bounds Confirmed** | Max100 input lines, merge quantity ≤int.MaxValue, line/order amounts ≤18 whole VND digits. Selected int Order/Line PK; decimal(18,0) amounts | OrderPricingPolicy, Domain/Orders, OrderConfiguration |
 | TBD-09 | **Customer fields/delete/cardinality Confirmed** | Name≤200 required; optional phone≤32/email≤254 valid/address≤1000, trim/blank→null, no unique contact; Customer bắt buộc/chưa xóa cho đơn mới | CustomerRules; Orders migration/CustomerId FK Restrict hiện có |
 | TBD-10 | **Identity/catalog/stock/Customer/order read Confirmed** | Customer Admin/Staff CRUD trừ delete/history Admin-only; Admin/Staff tạo và xem mọi đơn. Admin mọi đơn, Staff chỉ complete/cancel đơn mình tạo | Controllers/OrderLifecyclePolicy hiện có cho complete/cancel |
-| TBD-11 | **Order query/create/detail Confirmed/Selected**; report còn mở | Business create/snapshot/bounds Confirmed giữ nguyên; list page/sort/filter/time defaults là implementer Selected, SQL count/page và retained snapshots | [OrderQueryValidation](../src/OrderInventory.Application/Orders/OrderQueryValidation.cs), [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs), [OpenAPI](../src/OrderInventory.Api/OpenApi/OrderListOperationFilter.cs); report TBD |
+| TBD-11 | **Order query/create/detail Confirmed/Selected; report policy Confirmed** | Business create/snapshot/bounds Confirmed giữ nguyên; list page/sort/filter/time defaults là implementer Selected, SQL count/page và retained snapshots | [OrderQueryValidation](../src/OrderInventory.Application/Orders/OrderQueryValidation.cs), [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs), [OpenAPI](../src/OrderInventory.Api/OpenApi/OrderListOperationFilter.cs); [Report contracts](../src/OrderInventory.Application/Reporting/Contracts.cs) |
 | TBD-12 | **No retry và lifecycle repeat Confirmed** | Không auto retry; commit chưa rõ trả503 commit_outcome_unknown + orderId/traceId, đối soát trước gửi lại. Lặp cùng complete/cancel trả200 giữ audit gốc, không thêm hiệu ứng; cross-state409 | UC-ORD01/04/05 có source |
 | TBD-13 | **Local baseline Selected** | Pins ở global/package/Compose/Dockerfile; one-shot migrator; Application-owned atomic seed; UI/spec anonymous chỉ Development do user Confirmed | Mục 7.5 và [README](../README.md); nghiệm thu startup ở report |
 | TBD-14 | **Auth bounds Selected**; vận hành/hiệu năng còn mở | Password 12–128, JWT HS256 key Base64 tối thiểu 32 byte, zero clock skew; tải/latency/log retention/rate limit vẫn TBD | [IdentityValidation](../src/OrderInventory.Application/Identity/IdentityValidation.cs), [JwtOptions](../src/OrderInventory.Infrastructure/Configuration/JwtOptions.cs), [Program](../src/OrderInventory.Api/Program.cs) |
 
-Trong TBD-06 còn phải chốt timezone, khoảng ngày, tiền tệ/làm tròn, top theo số lượng hay tiền, xử lý đồng hạng và đơn hủy. Không được dùng phương án Proposed làm oracle nghiệm thu trước khi chính sách được duyệt.
+Reporting được user Confirmed khi giao triển khai: chỉ Completed theo CompletedAt, tổng persisted Order.Total/OrderLine.LineTotal bằng whole VND, không tự thêm thuế/phí/chiết khấu/hoàn tiền. BR-24/25 sở hữu cách chia kỳ và ranking. Bounds năm2..9998, aggregate tối đa28 chữ số/409 `report_overflow`, quantity kiểu long, SQL tham số hóa ADO.NET và index là **Selected bởi người triển khai**; không coi chúng là lựa chọn kỹ thuật do user duyệt. QA-12 vẫn Proposed, không có SLA hay số đo latency được xác nhận.
 
-Lifecycle do user xác nhận ngày 2026-11-10: states/transitions, actor scope, repeat/cross-state và no-retry như register trên. User đã giao complete, sau đó cancel/hoàn kho và integrated acceptance. Reporting cần giao việc và chốt policy riêng. Lựa chọn lock/schema/HTTP error mapping là Selected bởi người triển khai, không phải user chọn kỹ thuật.
+Lifecycle do user xác nhận ngày 2026-11-10: states/transitions, actor scope, repeat/cross-state và no-retry như register trên. User đã giao complete, sau đó cancel/hoàn kho và integrated acceptance. User đã giao Reporting và xác nhận policy riêng tại TBD-06. Lựa chọn lock/schema/HTTP error mapping là Selected bởi người triển khai, không phải user chọn kỹ thuật.
 
 ### 1.7 Business Rule Register
 
 | ID | Quy tắc | Trạng thái / nguồn |
 |---|---|---|
 | BR-01 | Ngoài đăng nhập, mọi endpoint nghiệp vụ cần xác thực; thông tin đăng nhập sai không cấp JWT | Required, R-F01 |
-| BR-02 | Admin toàn quyền trong phạm vi v1; Staff không xem doanh thu/không quản lý người dùng; quyền còn thiếu giữ TBD | Required, R-F02; phần draft xem TBD-02/10 |
+| BR-02 | Admin toàn quyền trong phạm vi v1; Staff không xem doanh thu/không quản lý người dùng; quyền chi tiết theo matrix | Required, R-F02; các quyết định Confirmed ở TBD-02/10 |
 | BR-03 | SKU trim/uppercase, immutable sau tạo và unique kể cả row đã xóa mềm | Confirmed; CatalogRules và unique SQL index |
-| BR-04 | Validate DTO ở server; không trả entity trực tiếp; lỗi theo ProblemDetails | Required, R-T02; chi tiết field Proposed |
+| BR-04 | Validate DTO ở server; không trả entity trực tiếp; lỗi theo ProblemDetails | Required, R-T02; DTO/validation và pipeline lỗi Implemented |
 | BR-05 | Tồn kho không bao giờ âm sau bất kỳ thao tác nào | Required, R-T06 |
 | BR-06 | Mỗi thay đổi tồn có đúng một InventoryMovement với delta và balanceAfter khớp thay đổi đó | Required, R-T07; receipt/adjustment đã có writer + SQL tests (local-only) |
-| BR-07 | Đơn + các dòng + toàn bộ trừ kho + lịch sử kho phải cùng commit hoặc rollback | Required từ R-T05/07; transaction boundary Proposed |
+| BR-07 | Đơn + các dòng + toàn bộ trừ kho + lịch sử kho phải cùng commit hoặc rollback | Required từ R-T05/07; [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs) và seed owner giữ transaction |
 | BR-08 | Các yêu cầu đồng thời phải bảo vệ BR-05; kiểm tra tồn rồi ghi lại mà không có bảo vệ cạnh tranh không đủ | Required, R-T06; cơ chế TBD-01 |
-| BR-09 | Xóa mềm sản phẩm không làm mất/sai thông tin đơn cũ | Required, R-T04; snapshot là cơ chế Proposed |
-| BR-10 | Bản ghi xóa mềm không xuất hiện trong danh sách sản phẩm thông thường; chính sách thực thể khác còn TBD | Required, AC-07; TBD-04 |
+| BR-09 | Xóa mềm sản phẩm không làm mất/sai thông tin đơn cũ | Required, R-T04; OrderLine snapshot Confirmed/Implemented theo BR-15 |
+| BR-10 | Category/Product/Customer xóa mềm bị ẩn khỏi list/detail thông thường; giữ lịch sử và reference | Required, AC-07; policy Confirmed ở TBD-04; không có xóa đơn |
 | BR-11 | Pending → Completed hoặc Cancelled, cả hai terminal; complete không đổi tồn; không hủy Completed hoặc mở lại Cancelled | Confirmed bởi user; complete Implemented tại [OrderLifecyclePolicy](../src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs), cancel có source |
 | BR-12 | Hủy Pending hoàn đúng lượng đã trừ một lần, kể cả product đã xóa mềm; trạng thái + kho + movement cùng transaction | Confirmed bởi user; [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs) và [shared writer](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs) là owners; BR-06 |
-| BR-13 | Báo cáo chỉ Admin; số liệu phải khớp chính sách doanh thu và bộ dữ liệu chuẩn đã duyệt | Required về quyền/độ đúng; công thức TBD-06 |
+| BR-13 | Báo cáo chỉ Admin; chỉ Completed theo CompletedAt, cộng persisted totals/snapshots whole VND; Pending/Cancelled không có doanh thu, không thêm thành phần tiền ngoài v1 | Required quyền/độ đúng; policy user Confirmed, TBD-06; [SQL owner](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) |
 | BR-14 | Không đưa mật khẩu, token hay khóa ký vào code/tài liệu/log; chỉ cấu hình qua kênh secret phù hợp | Required, R-T13 |
 | BR-15 | Định giá từ server, chụp SKU/tên/đơn giá lúc tạo; tổng đơn bằng tổng dòng; không nhận tổng tiền từ client làm giá trị có thẩm quyền | Confirmed cho create/detail; owner OrderPricingPolicy/OrderService; phục vụ BR-09 |
 | BR-16 | Danh sách có paging/filter/sort; sort allowlist và khóa phụ duy nhất | Required; cơ chế Selected/Implemented ở query validation và SQL adapters, gồm Orders |
@@ -170,6 +170,8 @@ Lifecycle do user xác nhận ngày 2026-11-10: states/transitions, actor scope,
 | BR-21 | Customer: tên bắt buộc; phone/email/address tùy chọn, trim, optional rỗng → null; không unique phone/email; email có kiểm định dạng | Confirmed bởi user; bounds ở TBD-09 và [CustomerRules](../src/OrderInventory.Domain/Customers/CustomerRules.cs) |
 | BR-22 | Admin/Staff xem/tạo/sửa Customer; chỉ Admin xóa mềm; customer đã xóa ẩn list/detail, không dùng cho đơn mới, giữ reference; delete lặp thành công | Confirmed; Customer CRUD và Order reference/snapshot integration đã Implemented |
 | BR-23 | Admin đọc lịch sử tạo/sửa/xóa Customer gồm actor/time/tên trường, cả sau xóa; không lưu bản sao phone/email/address | Confirmed; Selected audit append-only qua API, cùng transaction với mutation, normalized no-op/repeated delete không thêm entry; [CustomerService](../src/OrderInventory.Application/Customers/CustomerService.cs), [CustomerAuditEntry](../src/OrderInventory.Domain/Customers/CustomerAuditEntry.cs) |
+| BR-24 | Khoảng báo cáo là ngày Việt Nam UTC+7: fromDate inclusive/toDate exclusive, tối đa366 ngày; trả bucket ngày/tháng bằng0 khi không có đơn, gồm tháng đầu/cuối chỉ giao một phần khoảng | User Confirmed; [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs) và [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs) |
+| BR-25 | Top theo quantity DESC, revenue DESC, productId ASC; topN mặc định10, tối đa100; giữ sản phẩm đã xóa; SKU/tên lấy snapshot của dòng đủ điều kiện mới nhất theo CompletedAt DESC/orderId DESC/lineId DESC | User Confirmed; [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs), không đọc tên/giá Product hiện tại |
 
 ## 2. Actors
 
@@ -177,13 +179,13 @@ Lifecycle do user xác nhận ngày 2026-11-10: states/transitions, actor scope,
 
 | Actor | Loại | Trách nhiệm / quyền |
 |---|---|---|
-| Account Holder | Actor trừu tượng, Proposed | Người sở hữu tài khoản dùng đăng nhập và các nghiệp vụ chung đã được cho phép; không phải role JWT mới |
-| Staff | Actor cụ thể, Required | Xem catalog/tồn kho, nhập kho, tạo/xem đơn; các quyền chưa có trong brief giữ TBD |
+| Account Holder | Actor trừu tượng, Selected modeling | Người sở hữu tài khoản dùng đăng nhập và các nghiệp vụ chung đã được cho phép; không phải role JWT mới |
+| Staff | Actor cụ thể, Required | Nghiệp vụ hằng ngày theo matrix: đọc catalog/kho, nhập kho, Customer create/read/update, tạo/xem đơn, complete/cancel đơn mình tạo |
 | Admin | Actor cụ thể, Required | Nghiệp vụ chung và quản trị catalog, điều chỉnh tồn, báo cáo, quản lý người dùng |
 
 Không có actor Customer tự mua hàng qua API trong v1. SQL Server là thành phần hạ tầng của hệ thống; không phải actor nghiệp vụ. Developer/test runner vận hành Compose là tác nhân vận hành, không có quyền Admin/Staff mặc định.
 
-### 2.2 Actor Generalization — Proposed Modeling
+### 2.2 Actor Generalization — Selected Modeling
 
 ```mermaid
 classDiagram
@@ -200,7 +202,7 @@ classDiagram
     }
 ```
 
-Mũi tam giác hướng về actor tổng quát. Admin và Staff cùng chuyên biệt hóa Account Holder; mô hình không dùng kế thừa Admin từ Staff để suy diễn các quyền Staff đang TBD. Admin có đầy đủ quyền từ brief, được ghi riêng trong matrix.
+Mũi tam giác hướng về actor tổng quát. Admin và Staff cùng chuyên biệt hóa Account Holder; mỗi role dùng quyền được ghi riêng trong matrix thay vì suy quyền từ kế thừa actor.
 
 Đăng nhập diễn ra khi chưa có JWT nhưng người gọi vẫn là người sở hữu tài khoản. Điều này không tạo quyền truy cập ẩn danh vào dữ liệu nghiệp vụ. Đăng nhập là UC độc lập; các UC được bảo vệ có xác thực làm precondition, không `include` đăng nhập ở mỗi request.
 
@@ -223,7 +225,7 @@ Mũi tam giác hướng về actor tổng quát. Admin và Staff cùng chuyên b
 | UC-ORD01/02/03 | Có | Có | Confirmed: Admin/Staff tạo và xem mọi đơn; list đã Implemented |
 | UC-ORD04 — hủy | Có, Pending | Chỉ đơn mình tạo, Pending | Confirmed; có source, lặp Cancelled200 giữ audit/reason gốc |
 | UC-ORD05 — hoàn tất | Có, Pending | Chỉ đơn mình tạo, Pending | Confirmed và Implemented; lặp Completed200 |
-| UC-REP01/02/03 | Có | Không | Công thức TBD-06 |
+| UC-REP01/02/03 | Có | Không | Policy user Confirmed, BR-13/24/25 |
 | UC-USR01; UC-USR02…06 | Có | Không | List/detail/create/change-role/set-active Confirmed; BR-19/20 |
 
 UC-ORD06, UC-ORD07 và UC-INV05 là hành vi nội bộ được `include`; không có endpoint hay quyền gọi trực tiếp. Chúng sử dụng danh tính của UC khởi tạo để ghi nhận người thực hiện.
@@ -232,11 +234,11 @@ UC-ORD06, UC-ORD07 và UC-INV05 là hành vi nội bộ được `include`; khô
 
 ### 3.1 ID and Relationship Conventions
 
-ID dùng prefix theo subsystem: AUTH, CAT, PRD, INV, CUS, ORD, REP, USR. ID không đổi theo người gọi. `Base` là mục tiêu actor; `Include` là phần bắt buộc của một UC khác; `Conditional Proposed` chỉ tồn tại nếu phương án mở được duyệt. Lỗi thiếu kho hay token hết hạn là nhánh của UC, không phải UC mới.
+ID dùng prefix theo subsystem: AUTH, CAT, PRD, INV, CUS, ORD, REP, USR. ID không đổi theo người gọi. `Base` là mục tiêu actor; `Include` là phần bắt buộc của một UC khác. Lỗi thiếu kho hay token hết hạn là nhánh của UC, không phải UC mới.
 
 ### 3.2 Full Inventory
 
-`Required scope` là mục tiêu từ brief; mô hình UC cho các subsystem tương lai vẫn Proposed. UC-AUTH01 và các UC-USR02…06 có contract và source hiện có, không có nghĩa toàn bộ inventory đã triển khai.
+`Required scope` là mục tiêu từ brief. Các UC trong inventory có executable owners ở phần traceability; UC umbrella/include không cần endpoint riêng. Trạng thái triển khai tách khỏi kết quả kiểm chứng trong report thực thi.
 
 | ID | Use Case | Actor khởi tạo | Quan hệ | Scope / ghi chú |
 |---|---|---|---|---|
@@ -267,11 +269,11 @@ ID dùng prefix theo subsystem: AUTH, CAT, PRD, INV, CUS, ORD, REP, USR. ID khô
 | UC-ORD03 | Xem chi tiết đơn hàng | Admin, Staff | Base | Required scope; dữ liệu lịch sử |
 | UC-ORD04 | Hủy đơn hàng | Admin; Staff chỉ đơn mình tạo | Base | Lifecycle/hoàn kho Confirmed; source hiện có |
 | UC-ORD05 | Hoàn tất đơn hàng | Admin; Staff chỉ đơn mình tạo | Base | Confirmed và Implemented; owner OrderService/OrderLifecyclePolicy |
-| UC-ORD06 | Kiểm tra và định giá đơn | Nội bộ | Include từ UC-ORD01 | Kiểm tra sản phẩm, số lượng, giá; policy create Confirmed; list/report còn TBD |
+| UC-ORD06 | Kiểm tra và định giá đơn | Nội bộ | Include từ UC-ORD01 | Kiểm tra sản phẩm, số lượng, giá; policy create Confirmed; list Selected, report Confirmed riêng |
 | UC-ORD07 | Trừ kho cho đơn hàng | Nội bộ | Include từ UC-ORD01 | Bảo vệ cạnh tranh và gọi UC-INV05 |
-| UC-REP01 | Xem doanh thu theo ngày | Admin | Base | Required scope; semantics TBD-06 |
-| UC-REP02 | Xem doanh thu theo tháng | Admin | Base | Required scope; semantics TBD-06 |
-| UC-REP03 | Xem top sản phẩm bán chạy | Admin | Base | Required scope; ranking TBD-06 |
+| UC-REP01 | Xem doanh thu theo ngày | Admin | Base | Policy Confirmed; ReportsController/RevenueReadService hiện có |
+| UC-REP02 | Xem doanh thu theo tháng | Admin | Base | Policy Confirmed; BR-24 zero/partial buckets |
+| UC-REP03 | Xem top sản phẩm bán chạy | Admin | Base | Policy Confirmed; BR-25 ranking/snapshot labels |
 | UC-USR01 | Quản lý người dùng | Admin | Umbrella | Required capability, phân rã thành UC-USR02…06 |
 | UC-USR02 | Liệt kê/tìm tài khoản | Admin | Base thuộc UC-USR01 | Confirmed, source hiện có |
 | UC-USR03 | Xem chi tiết tài khoản | Admin | Base thuộc UC-USR01 | Confirmed, source hiện có |
@@ -281,7 +283,7 @@ ID dùng prefix theo subsystem: AUTH, CAT, PRD, INV, CUS, ORD, REP, USR. ID khô
 
 UC-USR01 giữ ID umbrella để không phá traceability cũ. Phân rã này không bổ sung tự đăng ký, refresh, đặt lại mật khẩu hay xóa người dùng.
 
-### 3.3 Use Case Relationships — Proposed
+### 3.3 Use Case Relationships — Selected Modeling
 
 Mermaid dùng flowchart để biểu diễn quan hệ use case; nhãn `include` tương ứng quan hệ UML, không biểu diễn HTTP call riêng.
 
@@ -295,7 +297,7 @@ flowchart LR
     D -.->|include| M["UC-INV05 Record Movement"]
     R -.->|include| M
     J -.->|include| M
-    ADM --> C["UC-ORD04 Cancel Order"]
+    A -->|Admin all orders; Staff own orders| C["UC-ORD04 Cancel Order"]
     ADM --> Q["UC-REP01 / 02 / 03 Reports"]
 ```
 
@@ -303,15 +305,15 @@ UC-INV05 được thực hiện cho từng sản phẩm có thay đổi tồn, k
 
 ### 3.4 Detail Selection and Shared Contract
 
-Phần 4 mô tả sâu các UC có rủi ro về bảo mật, dữ liệu lịch sử, cạnh tranh kho, vòng đời đơn và định nghĩa báo cáo. Catalog/customer CRUD còn lại tái sử dụng hợp đồng DTO/validation/authorization, nhưng không vì thế được coi là đã đặc tả field hay quyền còn TBD.
+Phần 4 mô tả sâu các UC có rủi ro về bảo mật, dữ liệu lịch sử, cạnh tranh kho, vòng đời đơn và định nghĩa báo cáo. Field/query/validation chi tiết thuộc Application contracts và các owner được dẫn, quyền theo matrix.
 
-**Error mapping nền tảng đã Selected/Implemented:** 400 validation, 401 thiếu/sai xác thực, 403 thiếu quyền, 404 không tìm thấy, 409 xung đột và 500 lỗi không dự kiến; ProblemDetails có `errorCode`, `traceId`, validation `errors`. Owner là [ProblemResponses](../src/OrderInventory.Api/Errors/ProblemResponses.cs), [GlobalExceptionHandler](../src/OrderInventory.Api/Errors/GlobalExceptionHandler.cs) và [Program](../src/OrderInventory.Api/Program.cs). 401 giữ Bearer challenge. Staff gọi endpoint Admin-only trả 403 theo AC-02. Chính sách che giấu tài nguyên của subsystem chưa triển khai vẫn TBD-10.
+**Error mapping nền tảng đã Selected/Implemented:** 400 validation, 401 thiếu/sai xác thực, 403 thiếu quyền, 404 không tìm thấy, 409 xung đột, 500 lỗi không dự kiến và 503 khi order commit chưa rõ kết quả; ProblemDetails có `errorCode`, `traceId`, validation `errors`. Owner là [ProblemResponses](../src/OrderInventory.Api/Errors/ProblemResponses.cs), [GlobalExceptionHandler](../src/OrderInventory.Api/Errors/GlobalExceptionHandler.cs) và [Program](../src/OrderInventory.Api/Program.cs). 401 giữ Bearer challenge. Staff gọi endpoint Admin-only trả 403 theo AC-02; lifecycle kiểm ownership trước xử lý lặp.
 
-Không ghi số lượng truy cập, tác giả cá nhân hoặc ngày phê duyệt giả định. Tần suất sử dụng, giới hạn tải và người duyệt là TBD.
+Không ghi số lượng truy cập, tác giả cá nhân hoặc ngày phê duyệt giả định. Tần suất sử dụng và giới hạn tải vẫn TBD-14; không tự gán SLA.
 
 ## 4. Detailed Use Case Specifications
 
-UC-AUTH01, UC-USR02…06, UC-CAT01…05, UC-PRD01…05, UC-INV01…05 và UC-CUS01…06 có contract đã chốt. Order có policy Confirmed và source tại owners được dẫn; Reporting vẫn **Proposed realization**. Flow có gate TBD không được xem là business contract đã duyệt. Ngoại lệ theo hợp đồng lỗi chung; không trả exception/EF entity cho người gọi.
+UC-AUTH01, UC-USR02…06, UC-CAT01…05, UC-PRD01…05, UC-INV01…05 và UC-CUS01…06 có contract đã chốt. Order có policy Confirmed và source tại owners được dẫn; Reporting có policy Confirmed, owners hiện có và verification theo report thực thi. Flow có gate TBD không được xem là business contract đã duyệt. Ngoại lệ theo hợp đồng lỗi chung; không trả exception/EF entity cho người gọi.
 
 ### 4.1 UC-AUTH01 — Đăng nhập và nhận JWT
 
@@ -372,7 +374,7 @@ Không có refresh hoặc self-register. Ngoại lệ anonymous đã Confirmed c
 | Preconditions | JWT Admin; đối tượng tồn tại; product không còn tồn/category không còn active product |
 | Success postconditions | Trả 204, ẩn khỏi read/list hiện tại, giữ record/SKU/history |
 | Failure postconditions | Không đổi deleted flag, balance hoặc movements |
-| Rules / status | BR-02/03/05/06/10; catalog policy Confirmed; đọc đơn lịch sử BR-09 thuộc Phase 04 |
+| Rules / status | BR-02/03/05/06/10; catalog policy Confirmed; retained OrderLine snapshots giữ BR-09 |
 | Owners | [CatalogService](../src/OrderInventory.Application/Catalog/CatalogService.cs), [EfCatalogData](../src/OrderInventory.Infrastructure/Persistence/EfCatalogData.cs) |
 
 **Main flow:** service mở transaction, khóa đối tượng, kiểm tra điều kiện còn tồn/tham chiếu, đặt soft-delete, lưu và commit. Category assignment/delete cùng khóa category; stock write/delete cùng khóa product để tránh khoảng trống giữa kiểm tra và mutation.
@@ -439,7 +441,7 @@ Không có refresh hoặc self-register. Ngoại lệ anonymous đã Confirmed c
 
 **Alternative flows:** dòng trùng gộp trước khóa; rename/reprice sau commit không thay snapshot; soft-delete Customer/Product không làm mất đơn cũ. Không có khách lẻ thiếu Customer trong contract đã chốt. Concurrent price/delete được phân xử bằng cùng update lock, không hứa giá theo thời điểm request tới.
 
-**Exceptions:** input/overflow400, missing/deleted reference404, thiếu kho409, persistence fault trước commit rollback và ProblemDetails; deadlock được phân loại write_conflict409. Lỗi commit khác trả503 `commit_outcome_unknown` + orderId/traceId để đối soát trước gửi lại; không automatic retry/idempotency guarantee. Mất toàn bộ phản hồi mạng không chứng minh rollback hoặc đảm bảo nhận được orderId. Lifecycle policy Confirmed, owners ở UC-ORD04/05; report policy vẫn Proposed/TBD.
+**Exceptions:** input/overflow400, missing/deleted reference404, thiếu kho409, persistence fault trước commit rollback và ProblemDetails; deadlock được phân loại write_conflict409. Lỗi commit khác trả503 `commit_outcome_unknown` + orderId/traceId để đối soát trước gửi lại; không automatic retry/idempotency guarantee. Mất toàn bộ phản hồi mạng không chứng minh rollback hoặc đảm bảo nhận được orderId. Lifecycle policy Confirmed, owners ở UC-ORD04/05; report policy Confirmed riêng tại TBD-06.
 
 **Internal use cases:** UC-ORD06 chuẩn hóa/định giá; UC-ORD07 trừ kho; UC-INV05 ghi movement. Chúng dùng transaction và actor của create, không có endpoint độc lập. [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs), [Order mapping](../src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs) và [Orders migration](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261107163830_Orders.cs) là owners hiện có.
 
@@ -492,7 +494,7 @@ Không có refresh hoặc self-register. Ngoại lệ anonymous đã Confirmed c
 1. Boundary xác thực; Application kiểm quyền resource trước khi xét thao tác lặp.
 2. Transaction ReadCommitted, lock dòng Order rồi conditional Pending → Completed; affected rows quyết định thành công.
 3. Ghi completedAt/completedBy từ server và trả200 OrderDto sau commit. Không đọc/ghi stock hoặc movement.
-4. Revenue eligibility/recognition vẫn chưa được quyết định bởi thao tác này.
+4. Revenue eligibility/recognition được xác nhận riêng tại BR-13/24/25; không suy từ thao tác hoàn tất.
 
 **Alternative flow — Đã Completed:** actor được phép nhận200 OrderDto, giữ actor/time gốc; không UPDATE hoặc commit mutation mới. Quyền đọc mọi đơn không cấp Staff quyền complete đơn người khác, kể cả thao tác lặp.
 
@@ -506,66 +508,37 @@ Không có refresh hoặc self-register. Ngoại lệ anonymous đã Confirmed c
 
 | Field | Specification |
 |---|---|
-| Primary actor | Admin |
-| Trigger | Admin yêu cầu báo cáo trong một khoảng ngày, group theo ngày (UC-REP01) hoặc tháng (UC-REP02) |
-| Preconditions | JWT Admin; đã chốt RevenuePolicy, timezone, currency và cách diễn giải khoảng thời gian |
-| Success postconditions | Trả RevenueReportDto khớp policy và dữ liệu nguồn; không đổi đơn/tồn kho |
-| Failure postconditions | Không trả dữ liệu một phần hay dữ liệu của vai trò không có quyền |
-| Rules | BR-02, BR-04, BR-13, BR-15 |
-| Open decisions | TBD-06, TBD-14; lifecycle và whole VND bounds không chốt report policy |
+| Primary actor / trigger | Admin yêu cầu báo cáo theo ngày hoặc tháng trong khoảng ngày Việt Nam |
+| Preconditions | JWT Admin; fromDate/toDate theo BR-24, numeric/date bounds Selected tại RevenuePolicy |
+| Success postconditions | Report khớp BR-13/24; có bucket0, metadata timezone/currency/recognition và totals; không đổi dữ liệu |
+| Failure postconditions | Không trả aggregate một phần hoặc số liệu cho Staff |
+| Rules / status | BR-02/13/24 user Confirmed; source hiện có, verification theo report thực thi |
+| Owners | [ReportsController](../src/OrderInventory.Api/Controllers/ReportsController.cs), [contracts](../src/OrderInventory.Application/Reporting/Contracts.cs), [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs), [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) |
 
-**Main flow — Proposed, theo phương án báo cáo tại TBD-06**
+**Main flow — policy Confirmed, realization Selected**
 
-1. Boundary xác thực và chặn Staff trước khi truy vấn số liệu.
-2. Validate from/to, granularity và giới hạn khoảng thời gian; giá trị giới hạn còn TBD.
-3. RevenuePolicy xác định khoảng nửa mở `[from, to)`, timezone nghiệp vụ và trạng thái được tính.
-4. RevenueReadService gọi IRevenueQuery để đọc các Order Completed có completedAt thuộc khoảng đã chuyển đổi.
-5. Query aggregate theo ngày hoặc tháng trong timezone đã chốt, dùng quantity và unitPriceSnapshot của OrderLine; không dùng giá hiện tại của Product.
-6. Trả các bucket doanh thu cùng metadata diễn giải thời gian/tiền tệ cần thiết.
+Boundary và Application kiểm quyền trước query; RevenuePolicy kiểm khoảng, chuyển hai mốc local-midnight UTC+7 để lọc CompletedAt. SQL aggregate persisted Order.Total của Completed, group theo ngày/tháng Việt Nam. RevenueReadService lấp bucket0 và trả metadata; tháng đầu/cuối chỉ tính phần khoảng yêu cầu. Các owner trên định nghĩa shape và thuật toán thực thi.
 
-**Alternative flows**
+**Alternative flows:** không có đơn đủ điều kiện vẫn trả đủ zero buckets. V1 không có thanh toán online; Completed là mốc ghi nhận đã xác nhận, không suy ra tiền đã thanh toán. Không thêm thuế, phí, chiết khấu hay hoàn tiền vào persisted whole VND totals.
 
-- **A1 — Không có đơn đủ điều kiện:** Proposed trả kết quả rỗng; có lấp bucket bằng 0 hay không thuộc TBD-06.
-- **A2 — Đổi policy ghi nhận doanh thu:** phải thay đồng thời query, fixture và tài liệu; không tự suy ra tiền đã thanh toán vì v1 không có thanh toán online.
-
-**Exceptions**
-
-- **E1:** Staff gọi → 403 theo AC-02, không lộ tổng doanh thu trong message/log trả về.
-- **E2:** Khoảng ngày/timezone/granularity không hợp lệ → Proposed 400.
-- **E3:** Query thất bại → lỗi qua global handler; không trả tổng một phần như kết quả đầy đủ.
-
-Formula Proposed là tổng `quantity × unitPriceSnapshot` của dòng thuộc đơn đủ điều kiện. Thuế, chiết khấu, hoàn tiền, đa tiền tệ và các khoản phí không được brief định nghĩa. Không cộng/trừ các thành phần giả định này; phải làm rõ trước nếu chúng ảnh hưởng cách cửa hàng hiểu “doanh thu”.
+**Exceptions:** thiếu JWT401; Staff403; khoảng sai400; vượt aggregate28 chữ số hoặc numeric overflow409 `report_overflow`; lỗi khác qua global ProblemDetails. Không trả tổng một phần. Date bounds năm2..9998 và aggregate cap là Selected của người triển khai, không phải business limits do user chọn.
 
 ### 4.10 UC-REP03 — Top sản phẩm bán chạy
 
 | Field | Specification |
 |---|---|
-| Primary actor | Admin |
-| Trigger | Admin yêu cầu top sản phẩm trong khoảng thời gian |
-| Preconditions | JWT Admin; policy thời gian/trạng thái giống báo cáo doanh thu; metric và top N đã chốt |
-| Success postconditions | Danh sách xếp hạng đúng policy, vẫn gồm sản phẩm lịch sử đã xóa nếu có giao dịch đủ điều kiện |
-| Failure postconditions | Không trả kết quả sai/không được phép; dữ liệu không đổi |
-| Rules | BR-02, BR-09, BR-13 |
-| Open decisions | TBD-06, TBD-11, TBD-14 |
+| Primary actor / trigger | Admin yêu cầu top sản phẩm trong cùng khoảng ngày và eligibility như UC-REP01/02 |
+| Preconditions | JWT Admin; BR-24, topN1..100/mặc định10 |
+| Success postconditions | Ranking/nhãn snapshot theo BR-25; vẫn giữ product đã xóa có giao dịch đủ điều kiện |
+| Failure postconditions | Không trả dữ liệu một phần/ngoài quyền; không đổi dữ liệu |
+| Rules / status | BR-02/09/13/24/25 user Confirmed; verification theo report thực thi |
+| Owners | [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs), [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs), [contracts](../src/OrderInventory.Application/Reporting/Contracts.cs) |
 
-**Main flow — Proposed**
+**Main flow:** kiểm Admin/range/topN → SQL aggregate quantity và LineTotal theo productId của Completed trong khoảng → xếp quantity DESC/revenue DESC/productId ASC → chọn SKU/name snapshot gần nhất theo CompletedAt/orderId/lineId DESC → trả DTO cùng metadata metric/timezone/currency. Không join Product hiện tại; không mất dữ liệu lịch sử vì soft delete.
 
-1. Kiểm tra quyền Admin, khoảng thời gian và top N.
-2. Áp dụng cùng tập đơn đủ điều kiện như UC-REP01/02.
-3. Aggregate theo productId ổn định; Proposed xếp giảm dần theo tổng quantity, productId là khóa phụ khi đồng hạng.
-4. Tên/SKU hiển thị lấy từ snapshot theo policy biểu diễn sản phẩm đã đổi tên; cách chọn nhãn snapshot cụ thể TBD-06.
-5. Trả TopProductReportDto; không lọc mất lịch sử chỉ vì Product hiện đã soft-delete.
+**Alternative flow:** không có giao dịch đủ điều kiện → items rỗng. Không có metric tùy chọn để đổi sang ranking theo tiền.
 
-**Alternative flows**
-
-- **A1 — Chọn top theo tiền thay vì quantity:** là phương án khác cần duyệt; metric phải hiện rõ trong contract và fixture.
-- **A2 — Không có dữ liệu:** Proposed trả danh sách rỗng.
-
-**Exceptions**
-
-- **E1:** Staff → 403 theo AC-02.
-- **E2:** top N/metric/khoảng thời gian không hợp lệ → Proposed 400.
-- **E3:** Không đọc được dữ liệu → ProblemDetails; không dùng giá bán hiện tại để thay dữ liệu lịch sử bị thiếu.
+**Exceptions:** thiếu JWT401; Staff403; range/topN sai400; aggregate vượt bound hoặc numeric overflow409 `report_overflow`; lỗi đọc khác qua global ProblemDetails. Quantity aggregate dùng long là lựa chọn Selected.
 
 ### 4.11 UC-PRD01 / UC-ORD02 — Liệt kê, lọc và sắp xếp
 
@@ -589,7 +562,7 @@ Formula Proposed là tổng `quantity × unitPriceSnapshot` của dòng thuộc 
 
 **Alternative flows:** không match/trang vượt dữ liệu → empty items, giữ totalCount; optional blank search→null; status case-insensitive→Pending/Completed/Cancelled. Offset paging ổn định cho dataset không đổi, không cam kết snapshot xuyên request hoặc giữa count/page khi có concurrent commits.
 
-**Exceptions:** query sai400 ProblemDetails/errors; thiếu JWT401, role ngoài Admin/Staff403; SQL failure theo global handler. Query cho phép Pending/Completed/Cancelled; báo cáo còn Proposed/TBD.
+**Exceptions:** query sai400 ProblemDetails/errors; thiếu JWT401, role ngoài Admin/Staff403; SQL failure theo global handler. Query cho phép Pending/Completed/Cancelled; policy báo cáo Confirmed và source tại các owner ở UC-REP01…03.
 
 ### 4.12 UC-CUS05 — Xóa mềm khách hàng
 
@@ -613,7 +586,7 @@ Formula Proposed là tổng `quantity × unitPriceSnapshot` của dòng thuộc 
 **Alternative flows**
 
 - **A1 — Đã xóa:** trả 204, không thêm sự kiện xóa thứ hai.
-- **A2 — Có Order tham chiếu trong tương lai:** giữ record/reference, không cascade; phải kiểm chứng tại slice Order, không coi là quan hệ FK đã tồn tại.
+- **A2 — Có Order tham chiếu:** giữ record/reference bằng CustomerId FK Restrict; đọc đơn dùng retained snapshots, không phụ thuộc Customer còn active.
 
 **Exceptions**
 
@@ -688,13 +661,13 @@ Method/path/status được ghi một lần trong [API hiện có](../README.md#
 
 ## 5. Static Modeling
 
-### 5.1 System Context — Proposed
+### 5.1 System Context — Current Boundary
 
 ```mermaid
 flowchart LR
     S["Staff"] -->|"JWT / REST; permissions per matrix"| B
     A["Admin"] -->|"JWT / REST; administration and reports"| B
-    subgraph SYS["Order and Inventory System - Proposed boundary"]
+    subgraph SYS["Order and Inventory System"]
         B["API Boundary"] --> APP["Application and Domain"]
         APP --> INF["Infrastructure"]
         INF --> DB[("SQL Server")]
@@ -703,16 +676,16 @@ flowchart LR
 
 API bao gồm các subsystem nghiệp vụ; SQL Server nằm trong ranh giới giải pháp triển khai. Client gọi API là công cụ bên ngoài phạm vi frontend v1, có thể là Swagger hoặc HTTP client. Customer không có tài khoản/luồng tự đặt hàng chỉ vì được lưu trong database. Không thêm payment gateway hay dịch vụ thông báo vào context.
 
-### 5.2 Conceptual Class Model — Proposed
+### 5.2 Conceptual Class Model — Current Domain
 
-Mô hình sau là miền v1 dự kiến, không phải ERD hiện có. UserAccount/catalog/inventory và [Customer](../src/OrderInventory.Domain/Customers/Customer.cs) đã có source/mapping; Order/OrderLine và CustomerId FK đã có source/mapping; completion/cancellation audit đã có source. `Identifier`, `Quantity`, `Money`, `Instant` là kiểu khái niệm; ID/total bounds của entity tương lai còn TBD-08. Schema hiện có, gồm CustomerAuditEntries, nằm trong [README](../README.md#cấu-trúc-và-schema-hiện-có).
+Mô hình miền chọn các khái niệm và quan hệ từ [Domain](../src/OrderInventory.Domain), không thay ERD vật lý. `Identifier`, `Quantity`, `Money`, `Instant` là kiểu khái niệm, không phải class/value object bổ sung. Mapping/kiểu SQL và toàn bộ bảng, gồm SeedHistory, thuộc [README](../README.md#cấu-trúc-và-schema-hiện-có), DbContext và migrations.
 
 ```mermaid
 classDiagram
     class UserAccount {
         Identifier id
-        LoginIdentifier login
-        Role role
+        string userName
+        UserRole role
     }
     class Category {
         Identifier id
@@ -723,12 +696,11 @@ classDiagram
         Identifier id
         string sku
         string name
-        Money currentPrice
+        Money unitPrice
         bool isDeleted
     }
     class InventoryBalance {
         Quantity onHand
-        Version concurrencyMarker
     }
     class InventoryMovement {
         Identifier id
@@ -740,8 +712,14 @@ classDiagram
     }
     class Customer {
         Identifier id
-        string displayName
+        string name
         bool isDeleted
+    }
+    class CustomerAuditEntry {
+        Identifier id
+        CustomerAuditAction action
+        string changedFields
+        Instant occurredAt
     }
     class Order {
         Identifier id
@@ -769,51 +747,53 @@ classDiagram
     UserAccount "1" --> "0..*" Order : creates
     UserAccount "0..1" --> "0..*" Order : completes
     UserAccount "0..1" --> "0..*" Order : cancels
+    Customer "1" --> "0..*" CustomerAuditEntry : records
+    UserAccount "1" --> "0..*" CustomerAuditEntry : performs
     Customer "1" --> "0..*" Order : associatedWith
     Order "1" *-- "1..*" OrderLine : contains
     Product "1" --> "0..*" OrderLine : referencedBy
     OrderLine "0..1" --> "0..*" InventoryMovement : saleOrCancellation
 ```
 
-Các multiplicity là Proposed: mỗi Product thuộc một Category; mỗi Product có một balance cho kho duy nhất; Order có ít nhất một dòng; Customer của Order bắt buộc theo xác nhận hiện hành. Một movement nhập/điều chỉnh không cần OrderLine; movement Sale/CancellationReturn bắt buộc tham chiếu đúng một dòng và product tương ứng; tối đa một movement mỗi loại cho từng dòng. Nếu chọn mô hình một product xuất hiện nhiều dòng trong đơn thay vì gộp, phải sửa policy history và cardinality ở chỗ phân bổ movement.
+Multiplicity theo contract hiện hành: mỗi Product thuộc một Category và có một balance cho kho duy nhất; Order có ít nhất một dòng và bắt buộc Customer. Receipt/Adjustment không có OrderLine; Sale/CancellationReturn tham chiếu đúng dòng và product, tối đa một movement mỗi loại cho từng dòng. Dòng trùng product được gộp theo BR-15; không có nhiều dòng cùng product trong một Order.
 
-`concurrencyMarker` chỉ là điểm mở cho mô hình tương lai; catalog/Customer đã dùng rowversion và update lock, stock writer dùng conditional update. Customer.isDeleted đã Implemented; Order snapshots, completion/cancellation audit và CancellationReturn đã có source. Mapping và migrations sở hữu shape schema. Không lấy class model này làm migration authority.
+InventoryBalance không có rowversion; concurrency của kho thuộc [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs). Rowversion trên các entity khác, completion/cancellation audit và nguồn movement được định nghĩa tại mapping/migrations. Class model không phải migration authority.
 
 ### 5.3 Entity Responsibilities and Invariants
 
 | Concept | Trách nhiệm / bất biến | Trạng thái |
 |---|---|---|
-| UserAccount | Danh tính Admin/Staff, active state và hiệu lực token; giữ BR-19/20 | Identity Implemented; [Domain owner](../src/OrderInventory.Domain/Identity/UserAccount.cs), liên kết nghiệp vụ tương lai Proposed |
-| Category | Phân loại sản phẩm; policy xóa không cascade phá lịch sử | Proposed association; xóa theo TBD-04 |
-| Product | SKU duy nhất; giữ liên kết lịch sử khi xóa mềm | BR-03/09/10 Required; cách enforce Proposed |
+| UserAccount | Danh tính Admin/Staff, active state và hiệu lực token; giữ BR-19/20 | Implemented; [Domain owner](../src/OrderInventory.Domain/Identity/UserAccount.cs) |
+| Category | Phân loại sản phẩm; policy xóa không cascade phá lịch sử | Implemented; [Domain owner](../src/OrderInventory.Domain/Catalog/Category.cs), TBD-04 đã Confirmed |
+| Product | SKU duy nhất; giữ liên kết lịch sử khi xóa mềm | BR-03/09/10; [Domain owner](../src/OrderInventory.Domain/Catalog/Product.cs) và CatalogConfiguration |
 | InventoryBalance | onHand ≥ 0; một số dư cho mỗi sản phẩm trong kho duy nhất | Implemented; [mapping](../src/OrderInventory.Infrastructure/Persistence/Configurations/InventoryConfiguration.cs) |
 | InventoryMovement | balanceAfter = balanceBefore + delta tại thời điểm thay đổi; một dòng cho một thay đổi thực tế | Implemented; [entity](../src/OrderInventory.Domain/Inventory/InventoryMovement.cs) |
 | Customer | Profile khách hàng, không đồng nhất UserAccount; soft-delete giữ lịch sử | BR-18/21/22; [Domain owner](../src/OrderInventory.Domain/Customers/Customer.cs) |
 | CustomerAuditEntry | Action/actor/time/tên trường, không sao chép profile; Admin đọc sau xóa | BR-23; [Domain owner](../src/OrderInventory.Domain/Customers/CustomerAuditEntry.cs) |
 | Order | Bao gồm nhiều dòng, createdBy và trạng thái; commit cùng tác động kho khi có | BR-07/11/12; complete/cancel hiện có |
-| OrderLine | Lượng bán và thông tin bán tại thời điểm tạo; không phụ thuộc giá hiện tại để đọc đơn cũ | BR-09 Required; snapshot/giá tính toán Proposed |
+| OrderLine | Lượng bán và thông tin bán tại thời điểm tạo; không phụ thuộc giá hiện tại để đọc đơn cũ | BR-09/15 Confirmed; [Domain owner](../src/OrderInventory.Domain/Orders/Order.cs) |
 
 Số dư sau của một movement cũ không nhất thiết bằng tồn hiện tại, vì có thể đã có movement mới. Kiểm tra đối soát phải so cùng thời điểm hoặc dùng chuỗi `openingBalance + Σ delta = onHand`. Seed tồn dương phải đi qua cơ chế ghi lịch sử/điểm mở đầu được định nghĩa; không tạo số dư mà không thể đối soát.
 
-### 5.4 Conceptual Persistence Constraints — Proposed
+### 5.4 Persistence Constraints — Current Owners
 
-| Constraint dự kiến | Mục đích | Quyết định còn mở |
+| Constraint | Mục đích | Executable owner / trạng thái |
 |---|---|---|
 | Unique index SKU | Đảm bảo duy nhất cả khi tạo đồng thời, gồm row đã xóa | Implemented: normalized SKU + CI_AS collation, unfiltered unique index |
-| Unique balance key theo productId | Không có hai số dư cho cùng sản phẩm | Có tách bảng balance hay không TBD-07/08 |
-| Check constraint onHand ≥ 0 | Lớp bảo vệ cuối cho bất biến kho | Conditional update/isolation vẫn phải chốt; constraint không thay thế flow |
-| FK OrderLine → Order/Product | Giữ liên kết và ngăn xóa vật lý phá đơn cũ | Soft delete và lịch sử TBD-04 |
+| Unique balance key theo productId | Không có hai số dư cho cùng sản phẩm | InventoryBalances.ProductId PK/FK tại [InventoryConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/InventoryConfiguration.cs) |
+| Check constraint onHand ≥ 0 | Lớp bảo vệ cuối cho bất biến kho | InventoryConfiguration; conditional writer tại TBD-01 bổ sung bảo vệ cạnh tranh |
+| FK OrderLine → Order/Product | Giữ liên kết và ngăn xóa vật lý phá đơn cũ | Restrict FK tại [OrderConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs); unique OrderId/ProductId cho dòng đã gộp |
 | FK Movement → Product/actor và OrderLine tùy loại | Truy vết nguồn thay đổi tồn | [Movement mapping](../src/OrderInventory.Infrastructure/Persistence/Configurations/InventoryConfiguration.cs): composite FK source line/product; unique source line/type cho một Sale và một CancellationReturn |
 | Ràng buộc chuyển trạng thái/version | Ngăn terminal transition cùng thắng và hoàn kho hai lần | [OrderConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs) và [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs) cho complete/cancel |
-| Money precision/scale, quantity bounds | Tránh mất chính xác/tràn số | TBD-08/11 |
+| Money precision/scale, quantity bounds | Tránh mất chính xác/tràn số | decimal(18,0), positive quantity/line amount checks tại OrderConfiguration; bounds business Confirmed ở TBD-08/11 |
 
 Constraints catalog/inventory đã có tại CatalogInventory migration; Customer/audit thuộc [CustomerConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/CustomerConfiguration.cs) và [Customers migration](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261106190613_Customers.cs), với audit FK Restrict tới Customer/UserAccount và check action. Identity thuộc [DbContext](../src/OrderInventory.Infrastructure/Persistence/OrderInventoryDbContext.cs) và [InitialIdentity](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261103010353_InitialIdentity.cs). Order/OrderLine và CustomerId FK thuộc [Orders migration](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261107163830_Orders.cs). Completion audit và state constraint Pending/Completed thuộc forward [OrderCompletion migration](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261109172927_OrderCompletion.cs); migration này giữ nguyên lịch sử. Forward [OrderCancellation migration](../src/OrderInventory.Infrastructure/Persistence/Migrations/20261110181151_OrderCancellation.cs) mở Cancelled audit và CancellationReturn, giữ composite FK source line/product và unique source line/type.
 
 ## 6. Object and Class Structuring
 
-### 6.1 COMET Categories and Layer Mapping — Proposed
+### 6.1 COMET Categories and Layer Mapping — Selected
 
-| COMET stereotype | Trách nhiệm | Phân bổ tầng dự kiến |
+| COMET stereotype | Trách nhiệm | Phân bổ tầng |
 |---|---|---|
 | «boundary» | Nhận/trả HTTP, hợp đồng DTO, chuyển lỗi; adapter giao tiếp persistence/token | API cho HTTP; Infrastructure cho adapter bên ngoài; port do Application sở hữu |
 | «entity» | Trạng thái/khái niệm miền tồn tại lâu dài, bất biến nội tại | Domain; mapping persistence ở Infrastructure |
@@ -822,7 +802,7 @@ Constraints catalog/inventory đã có tại CatalogInventory migration; Custome
 
 HTTP controller là boundary. OrderService mới là control điều phối UC; OrderPricingPolicy là application logic. Không cần thêm một class “control” và một class “service” trùng trách nhiệm chỉ để đủ nhãn COMET. Dependency inversion cho phép control gọi port mà không phụ thuộc EF Core.
 
-### 6.2 Boundary Objects — Current Identity and Proposed Remaining
+### 6.2 Boundary Objects — Current Owners
 
 | Object / contract | Trách nhiệm | UC liên quan |
 |---|---|---|
@@ -831,15 +811,15 @@ HTTP controller là boundary. OrderService mới là control điều phối UC; 
 | [InventoryController](../src/OrderInventory.Api/Controllers/InventoryController.cs), ReceiptRequest, AdjustmentRequest, MovementDto | Tồn/nhập/điều chỉnh/history hiện có | UC-INV01…04 |
 | [CustomersController](../src/OrderInventory.Api/Controllers/CustomersController.cs), CustomerDto/CustomerAuditDto | CRUD và lịch sử thay đổi hiện có; contract tại [Application](../src/OrderInventory.Application/Customers/Contracts.cs) | UC-CUS01…06 |
 | [OrdersController](../src/OrderInventory.Api/Controllers/OrdersController.cs), CreateOrderRequest, OrderDto | Create/list/detail/complete/cancel hiện có | UC-ORD01/02/03/04/05 hiện có |
-| ReportsController, RevenueReportDto, TopProductReportDto | Validate query báo cáo và trả projection | UC-REP01…03 |
+| [ReportsController](../src/OrderInventory.Api/Controllers/ReportsController.cs), [Reporting contracts](../src/OrderInventory.Application/Reporting/Contracts.cs) | Boundary và DTO owner báo cáo hiện có | UC-REP01…03 |
 | [UsersController](../src/OrderInventory.Api/Controllers/UsersController.cs), UserDto | Identity owner hiện có; contract tại Application | UC-USR02…06 |
 | GlobalExceptionHandler | Ánh xạ exception được phân loại thành ProblemDetails, che lỗi nội bộ | Tất cả UC HTTP |
-| RequestValidators, PagedResultDto | Validation và kết quả danh sách | CRUD/list/report |
-| EfInventoryWriter / EfDataAccess | Adapter SQL/EF cho đọc/ghi có ràng buộc | Catalog, inventory, customer, order |
-| SqlRevenueQuery | Adapter aggregate báo cáo; EF query tối ưu hoặc stored procedure còn TBD | UC-REP01…03 |
+| [Application contracts/validation](../src/OrderInventory.Application), [PagedResult](../src/OrderInventory.Application/Common/PagedResult.cs) | DTO, validation và kết quả danh sách | CRUD/list/report |
+| [EfCatalogData](../src/OrderInventory.Infrastructure/Persistence/EfCatalogData.cs), [EfCustomerData](../src/OrderInventory.Infrastructure/Persistence/EfCustomerData.cs), [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs), [EfInventoryData](../src/OrderInventory.Infrastructure/Persistence/EfInventoryData.cs), [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs) | Adapter persistence theo port chuyên biệt | Catalog, inventory, customer, order |
+| [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) | Adapter SQL aggregate tham số hóa, không Dapper | UC-REP01…03; query-plan evidence theo report thực thi |
 | [JwtTokenIssuer](../src/OrderInventory.Infrastructure/Identity/JwtTokenIssuer.cs), [PasswordService](../src/OrderInventory.Infrastructure/Identity/PasswordService.cs) | Adapter bảo mật hiện có | UC-AUTH01, UC-USR04 |
 
-### 6.3 Entity and Control Objects — Proposed
+### 6.3 Entity and Control Objects — Implemented
 
 | Category | Object | Trách nhiệm | Realizes |
 |---|---|---|---|
@@ -853,24 +833,24 @@ HTTP controller là boundary. OrderService mới là control điều phối UC; 
 | «control» | [CustomerService](../src/OrderInventory.Application/Customers/CustomerService.cs) | CRUD/audit cùng transaction, quyền ở Application và boundary | UC-CUS01…06 |
 | «control» | OrderService | Transaction toàn đơn; validation/giá/kho; lifecycle | UC-ORD01…07 |
 | «control» | RevenueReadService | Quyền báo cáo, chuẩn hóa query và aggregate projection | UC-REP01…03 |
-| «control» | [UserAdministrationService](../src/OrderInventory.Application/Identity/UserAdministrationService.cs) | Owner quản trị tài khoản hiện có | UC-USR02…06; gate Staff policies nghiệp vụ khác vẫn mở |
+| «control» | [UserAdministrationService](../src/OrderInventory.Application/Identity/UserAdministrationService.cs) | Owner quản trị tài khoản hiện có | UC-USR02…06 |
 
-### 6.4 Application Logic and Ports — Proposed Business Design
+### 6.4 Application Logic and Ports — Current Owners
 
-Identity/catalog/inventory/Customer hiện có dùng các port trong [Application/Abstractions](../src/OrderInventory.Application/Abstractions); [BootstrapSeedService](../src/OrderInventory.Application/Seeding/BootstrapSeedService.cs) sở hữu transaction của account data và marker qua `ISeedHistoryStore`. ICatalogData/IInventoryWriter/IInventoryData và [ICustomerData](../src/OrderInventory.Application/Abstractions/ICustomerData.cs) đã có source; [IOrderData](../src/OrderInventory.Application/Abstractions/IOrderData.cs) đã có; port Reporting vẫn Proposed.
+Identity/catalog/inventory/Customer hiện có dùng các port trong [Application/Abstractions](../src/OrderInventory.Application/Abstractions); [BootstrapSeedService](../src/OrderInventory.Application/Seeding/BootstrapSeedService.cs) sở hữu transaction của account data và marker qua `ISeedHistoryStore`. ICatalogData/IInventoryWriter/IInventoryData và [ICustomerData](../src/OrderInventory.Application/Abstractions/ICustomerData.cs) đã có source; [IOrderData](../src/OrderInventory.Application/Abstractions/IOrderData.cs) đã có; [IRevenueQuery](../src/OrderInventory.Application/Abstractions/IRevenueQuery.cs) đã có source.
 
 | Object / port | Trách nhiệm | Quy tắc / gate |
 |---|---|---|
 | [OrderPricingPolicy](../src/OrderInventory.Application/Orders/OrderPricingPolicy.cs) | Chuẩn hóa dòng và bounds, Domain/Orders chụp giá/tính tiền | BR-15; policy create đã Confirmed |
-| StockRules | Quantity hợp lệ và số dư không âm về mặt nghiệp vụ; không thay thế database concurrency | BR-05/08 |
+| [InventoryService](../src/OrderInventory.Application/Inventory/InventoryService.cs), [InventoryMovement](../src/OrderInventory.Domain/Inventory/InventoryMovement.cs) và [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs) | Input/rule và guarded stock write theo boundary | BR-05/08 |
 | [OrderLifecyclePolicy](../src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs) | Policy lifecycle/ownership; complete/cancel hiện có | BR-11/12/17; quyền Confirmed tại TBD-02/10 |
-| ResourceAuthorizationPolicy | Role và ownership/phạm vi đọc | BR-02; TBD-02/10 |
-| RevenuePolicy | Eligibility, timestamp, bucket, metric và rounding | BR-13; TBD-06/08 |
+| Controllers, service guards và [OrderLifecyclePolicy](../src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs) | Role/ownership thuộc owner của use case | BR-02; TBD-02/10 đã Confirmed |
+| [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs) | Owner policy/bounds report | BR-13/24/25; business Confirmed, numeric/date bounds Selected |
 | IInventoryWriter | Tăng/giảm có điều kiện, trả balanceAfter; ghi movement trong transaction hiện hành | BR-05…08 |
-| IUnitOfWork | Bắt đầu/commit/rollback transaction chung; không cho helper commit riêng | BR-07/12 |
+| Data-port BeginTransactionAsync và [IUnitOfWorkTransaction](../src/OrderInventory.Application/Abstractions/IUnitOfWorkTransaction.cs) | Port dữ liệu bắt đầu transaction, handle commit/dispose; helper không commit riêng | BR-07/12 |
 | ICatalogData, ICustomerData, [IOrderData](../src/OrderInventory.Application/Abstractions/IOrderData.cs) | Các port đọc/ghi hiện có theo UC | Service/port style Selected; list/complete/cancel hiện có |
-| IRevenueQuery | Projection báo cáo được lọc và aggregate tại SQL | R-T08 |
-| ITokenIssuer, IPasswordVerifier | Hợp đồng bảo mật tách khỏi orchestration | BR-01/14 |
+| [IRevenueQuery](../src/OrderInventory.Application/Abstractions/IRevenueQuery.cs) | Port projection báo cáo | R-T08; [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) |
+| [ITokenIssuer](../src/OrderInventory.Application/Abstractions/ITokenIssuer.cs), [IPasswordService](../src/OrderInventory.Application/Abstractions/IPasswordService.cs) | Hợp đồng bảo mật tách khỏi orchestration | BR-01/14 |
 
 UC-INV05 có thể do IInventoryWriter thực hiện cùng persistence update. Không nhất thiết có một public service riêng cho mỗi UC `include`. Domain không tham chiếu các port/Application service này ngược lên trên.
 
@@ -911,7 +891,7 @@ sequenceDiagram
 
 No-op update/repeated delete kết thúc mà không thêm audit. Create có thể flush Customer để lấy ID trước khi ghi audit; cả hai vẫn thuộc một transaction. Lỗi mất kết nối tại commit không tự chứng minh rollback; không tự replay POST.
 
-### 6.5 Sequence — UC-ORD01 Create Order, Proposed
+### 6.5 Sequence — UC-ORD01 Create Order, Selected Implementation
 
 ```mermaid
 sequenceDiagram
@@ -919,29 +899,36 @@ sequenceDiagram
     participant B as OrdersController
     participant C as OrderService
     participant P as OrderPricingPolicy
-    participant U as IUnitOfWork
+    participant R as ICustomerData /<br/>ICatalogData
+    participant O as IOrderData /<br/>EfOrderData
+    participant U as IUnitOfWork<br/>Transaction
     participant W as IInventoryWriter
     participant D as SQL Server
     A->>B: CreateOrderRequest + JWT
-    B->>B: Authenticate, authorize, validate DTO
+    B->>B: Authenticate and bind DTO
     B->>C: Create order
-    C->>U: Begin shared transaction
-    U->>D: BEGIN
-    C->>D: Read catalog/customer through data ports
-    D-->>C: Authoritative data
-    C->>P: Validate, normalize, price (UC-ORD06)
-    P-->>C: Order lines and snapshots
-    C->>D: Stage Order and OrderLine through data port
+    C->>P: Validate and normalize input lines (UC-ORD06)
+    P-->>C: Merged quantities in stable product order
+    C->>O: BeginTransactionAsync
+    O->>D: BEGIN ReadCommitted
+    O-->>C: Transaction handle U
+    C->>R: Lock active Customer and Products
+    R->>D: Lock and reload authoritative rows
+    D-->>R: Current catalog/customer data
+    R-->>C: Authoritative data
+    C->>C: OrderLine.Create snapshots and Order.Create total
+    C->>O: Add and save Order / OrderLines
+    O->>D: Persist within transaction, obtain IDs
     loop Each normalized product, stable order
         C->>W: Deduct quantity (UC-ORD07)
         W->>D: Conditional update if onHand sufficient
         D-->>W: Affected rows and actual balanceAfter
         alt One row updated
-            W->>D: Insert one movement (UC-INV05)
+            W->>W: Stage one movement (UC-INV05)
         else Insufficient stock or conflict
             W-->>C: Business failure
             break Abort entire create-order interaction
-                C->>U: Rollback, stop remaining products
+                C->>U: DisposeAsync without commit
                 U->>D: ROLLBACK
                 C-->>B: Classified exception
                 B-->>A: ProblemDetails via global handler
@@ -949,19 +936,21 @@ sequenceDiagram
         end
     end
     alt All lines and movements succeed
-        C->>U: Commit
+        C->>O: Save movements and read OrderDto
+        O->>D: Save movement rows in owner transaction
+        C->>U: CommitAsync
         U->>D: COMMIT
         C-->>B: Order result
-        B-->>A: Proposed 201 + OrderDto
+        B-->>A: 201 + Location + OrderDto
     else Other validation/write failure before commit
-        C->>U: Rollback
+        C->>U: DisposeAsync without commit
         U->>D: ROLLBACK
         C-->>B: Classified exception
         B-->>A: ProblemDetails via global handler
     end
 ```
 
-Gọi SQL trực tiếp trong sơ đồ là lược giản tương tác qua adapter, không cho phép OrderService phụ thuộc SQL Server/EF. Khi bất kỳ dòng thất bại, vòng lặp dừng ngay và đi vào rollback; các bước còn lại không được thực hiện. Lỗi chưa biết kết quả tại commit cần reconciliation theo TBD-12, không thuộc nhánh “đã rollback chắc chắn”.
+OrderService gọi data ports và transaction handle; adapter sở hữu SQL/EF. Writer stage movement, owner SaveChanges rồi commit cùng thay đổi kho. Khi bất kỳ dòng thất bại, vòng lặp dừng và transaction được dispose không commit. Lỗi chưa biết kết quả tại commit cần reconciliation theo TBD-12, không thuộc nhánh “đã rollback chắc chắn”.
 
 ### 6.6 Sequence — UC-ORD04 Cancel With Restock, Selected Implementation
 
@@ -970,37 +959,46 @@ sequenceDiagram
     actor A as Authorized actor
     participant B as OrdersController
     participant C as OrderService
-    participant L as OrderLifecyclePolicy
-    participant U as IUnitOfWork
+    participant L as OrderLifecycle<br/>Policy
+    participant O as IOrderData /<br/>EfOrderData
+    participant U as IUnitOfWork<br/>Transaction
     participant W as IInventoryWriter
     participant D as SQL Server
     A->>B: JSON body with optional reason + JWT
     B->>C: Cancel order
     C->>C: Check role
-    C->>U: Begin transaction
-    U->>D: BEGIN
-    C->>D: Lock order through IOrderData
-    D-->>C: Order and lines
+    C->>O: BeginTransactionAsync
+    O->>D: BEGIN ReadCommitted
+    O-->>C: Transaction handle U
+    C->>O: LockLifecycleAsync
+    O->>D: Lock Order
+    D-->>O: Lifecycle state
+    O-->>C: Lifecycle state
     C->>L: Check ownership before repeat and transition
     L-->>C: Pending, repeated Cancelled or terminal conflict
     alt Pending and authorized
-        C->>D: Conditional state plus actor, time and reason
-        D-->>C: One affected row or conflict
+        C->>O: TryCancelAsync, then read OrderDto
+        O->>D: Conditional state plus actor, time and reason
+        D-->>O: One affected row or conflict
+        O-->>C: Original lines and cancelled audit
         loop Each original line sorted by productId
             C->>W: Restore quantity
-            W->>D: Atomic increment and one CancellationReturn
+            W->>D: Guarded stock increment
+            W->>W: Stage one CancellationReturn
         end
         alt All writes succeed
-            C->>U: Commit state + stock + history
+            C->>O: SaveChangesAsync
+            O->>D: Save return movements in owner transaction
+            C->>U: CommitAsync state + stock + history
             U->>D: COMMIT
             B-->>A: OrderDto
         else Any write before commit fails
-            C->>U: Rollback all
+            C->>U: DisposeAsync without commit
             U->>D: ROLLBACK
             B-->>A: ProblemDetails
         end
     else Repeat cancellation or another terminal state
-        C->>U: End without stock changes
+        C->>U: DisposeAsync without mutation commit
         U->>D: ROLLBACK
         B-->>A: Repeat 200 or cross-state 409
     end
@@ -1010,7 +1008,7 @@ Business policy đã Confirmed; owners hiện có là [OrderService](../src/Orde
 
 Commit mất phản hồi trả503 outcome unknown và cần đối soát; không thuộc nhánh khẳng định rollback trước commit.
 
-### 6.7 Sequence — UC-REP01/02/03, Proposed
+### 6.7 Sequence — UC-REP01/02/03, Confirmed Policy / Selected Realization
 
 ```mermaid
 sequenceDiagram
@@ -1024,18 +1022,18 @@ sequenceDiagram
     B->>B: Require Admin, validate query
     B->>C: Revenue or top-products request
     C->>P: Resolve eligibility, interval and metric
-    P-->>C: Approved report policy
+    P-->>C: Validated range under confirmed policy
     C->>Q: Aggregate under policy
-    Q->>D: Optimized query or procedure, TBD
+    Q->>D: Parameterized SQL aggregate
     D-->>Q: Aggregated projection
     Q-->>C: Report result
     C-->>B: DTO
     B-->>A: Report with interpretation metadata
 ```
 
-Không đưa toàn bộ đơn về memory để tính báo cáo. Chọn query tối ưu hay stored procedure là TBD-06; sequence không khẳng định đã có procedure.
+Không đưa toàn bộ đơn về memory để tính báo cáo. [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) là owner Selected parameterized SQL aggregate; sequence không khẳng định có stored procedure. Query-plan evidence theo report thực thi.
 
-### 6.8 Order State Model — Confirmed Policy, Partial Implementation
+### 6.8 Order State Model — Confirmed / Implemented
 
 ```mermaid
 stateDiagram-v2
@@ -1046,17 +1044,17 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-| Transition | UC | Guard dự kiến | Tác động kho | Trạng thái |
+| Transition | UC | Guard | Tác động kho | Trạng thái |
 |---|---|---|---|---|
 | Chưa tồn tại → Pending | UC-ORD01 | DTO, sản phẩm, giá và tồn hợp lệ | Trừ kho + movement trong transaction tạo | Confirmed/Implemented |
 | Pending → Completed | UC-ORD05 | Admin hoặc Staff chủ đơn; conditional state update thắng | Không đổi tồn | Confirmed/Implemented |
-| Pending → Cancelled | UC-ORD04 | Admin hoặc Staff chủ đơn; conditional update thắng | Hoàn đúng lượng đã trừ + movement cùng transaction | Confirmed; có source |
+| Pending → Cancelled | UC-ORD04 | Admin hoặc Staff chủ đơn; conditional update thắng | Hoàn đúng lượng đã trừ + movement cùng transaction | Confirmed/Implemented |
 | Completed → Cancelled | Không có UC | Bị từ chối409; trả hàng/hoàn tiền ngoài scope | Không đổi tồn | Confirmed restriction; có source |
 | Cancelled → Pending/Completed | Không có UC | Bị từ chối409; không tự mở lại đơn | Không đổi tồn | Confirmed restriction |
 
-Pending đã giảm on-hand, không cần reservation subsystem riêng. Completed/Cancelled là terminal theo user Confirmed. Lặp cùng thao tác trả200, giữ audit gốc và không thêm hiệu ứng; chuyển terminal khác trả409. Timeout tự hủy Pending ngoài scope. [OrderConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs) cho lưu Pending/Completed/Cancelled và audit tương ứng từng terminal state. Quyết định trạng thái không chốt RevenuePolicy.
+Pending đã giảm on-hand, không cần reservation subsystem riêng. Completed/Cancelled là terminal theo user Confirmed. Lặp cùng thao tác trả200, giữ audit gốc và không thêm hiệu ứng; chuyển terminal khác trả409. Timeout tự hủy Pending ngoài scope. [OrderConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/OrderConfiguration.cs) cho lưu Pending/Completed/Cancelled và audit tương ứng từng terminal state. RevenuePolicy được user xác nhận riêng tại BR-13/24/25.
 
-### 6.9 Product State Model — Proposed
+### 6.9 Product State Model — Confirmed / Implemented
 
 ```mermaid
 stateDiagram-v2
@@ -1072,7 +1070,7 @@ SoftDeleted là trạng thái dữ liệu vẫn được giữ, không phải x�
 
 **Required:** Web API với bốn tầng API / Application / Domain / Infrastructure, SQL Server và EF Core. Domain không phụ thuộc tầng khác; controller mỏng, nghiệp vụ ở Application theo AGENTS.
 
-**Proposed:** một ứng dụng phân lớp, chia module nghiệp vụ trong cùng đơn vị triển khai (modular monolith). Một database và transaction cục bộ giúp giữ đơn/kho/lịch sử đồng nhất. Không cần event bus, distributed transaction, cache hay dịch vụ tách riêng cho v1. Logic miền thuần có thể đặt trong Domain và được Application điều phối; không đặt orchestration/I/O trong entity.
+**Selected / Implemented:** một ứng dụng phân lớp, chia module nghiệp vụ trong cùng đơn vị triển khai (modular monolith). Một database và transaction cục bộ giúp giữ đơn/kho/lịch sử đồng nhất. Logic miền thuần nằm trong Domain và được Application điều phối; orchestration/I/O thuộc service/adapter. Event bus, distributed transaction, cache và dịch vụ tách riêng ngoài phạm vi v1.
 
 | Layer | Trách nhiệm | Không được làm |
 |---|---|---|
@@ -1081,7 +1079,7 @@ SoftDeleted là trạng thái dữ liệu vẫn được giữ, không phải x�
 | Domain | Entity/value concept, bất biến và logic miền thuần | Tham chiếu API/Application/Infrastructure, HTTP hoặc DbContext |
 | Infrastructure | EF Core mappings, migrations, SQL query, concurrency adapter, token/password adapters | Tự định nghĩa lại policy doanh thu/trạng thái khác với use case |
 
-### 7.2 Runtime Layer Interaction — Proposed
+### 7.2 Runtime Layer Interaction — Selected / Implemented
 
 ```mermaid
 flowchart TB
@@ -1095,16 +1093,16 @@ flowchart TB
 
 Mũi tên ở đây là tương tác runtime. Nó không phải compile dependency Application → Infrastructure. Hai loại quan hệ được tách ra ở package model để tránh vô tình đưa EF Core vào Domain/Application.
 
-### 7.3 Subsystem Decomposition — Proposed
+### 7.3 Subsystem Decomposition — Current Modules
 
 | Subsystem | Trách nhiệm | Control / logic chủ đạo | UC |
 |---|---|---|---|
 | Identity & Access — hiện có | Đăng nhập, kiểm token/account mỗi request, quản trị tài khoản | [Application Identity](../src/OrderInventory.Application/Identity), [API Security](../src/OrderInventory.Api/Security) | UC-AUTH01, UC-USR02…06 |
 | Catalog — hiện có | Catalog CRUD, SKU, giá hiện tại, soft delete | [CatalogService](../src/OrderInventory.Application/Catalog/CatalogService.cs) | UC-CAT01…05, UC-PRD01…05 |
 | Inventory — hiện có | Balance, receipt/adjustment/history và writer dùng chung | [InventoryService](../src/OrderInventory.Application/Inventory/InventoryService.cs), [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs) | UC-INV01…05 |
-| Customers | CRUD profile + lịch sử thay đổi chỉ Admin; quan hệ Order còn Proposed | CustomerService/ICustomerData hiện có | UC-CUS01…06 |
+| Customers | CRUD profile + lịch sử thay đổi chỉ Admin; Customer bắt buộc của Order | CustomerService/ICustomerData hiện có | UC-CUS01…06 |
 | Ordering | Đơn nhiều dòng, snapshot, trừ kho, trạng thái | OrderService, OrderPricingPolicy, OrderLifecyclePolicy | UC-ORD01…07 |
-| Reporting | Projection doanh thu/top sản phẩm, không sửa dữ liệu | RevenueReadService, RevenuePolicy, IRevenueQuery | UC-REP01…03 |
+| Reporting — source hiện có | Projection doanh thu/top sản phẩm, không sửa dữ liệu | [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs), [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs), [IRevenueQuery](../src/OrderInventory.Application/Abstractions/IRevenueQuery.cs) | UC-REP01…03 |
 
 ```mermaid
 flowchart LR
@@ -1120,7 +1118,7 @@ Ordering dùng cùng inventory persistence port trong transaction tạo/hủy đ
 
 ### 7.4 Package Model and Dependency Rules — Selected Foundation
 
-Các project hiện có trong [OrderInventory.sln](../OrderInventory.sln); project references là nguồn kiểm tra dependency. Nội dung nghiệp vụ tương lai vẫn Proposed.
+Các project hiện có trong [OrderInventory.sln](../OrderInventory.sln); project references là nguồn kiểm tra compile dependency. Test projects giữ riêng trên máy, được vẽ như verification boundary; không thuộc solution phân phối.
 
 ```mermaid
 flowchart TB
@@ -1129,6 +1127,7 @@ flowchart TB
     INF["OrderInventory.Infrastructure"] --> APP
     INF --> DOM
     API -.->|composition root only| INF
+    MIG["OrderInventory.DbMigrator"] --> INF
     INF --> EF["EF Core / SQL Server adapter"]
     UT["Application unit tests"] --> APP
     IT["Infrastructure SQL tests"] --> INF
@@ -1136,7 +1135,7 @@ flowchart TB
     HT --> INF
 ```
 
-| From | To | Quy tắc dự kiến | Căn cứ |
+| From | To | Quy tắc | Căn cứ |
 |---|---|---|---|
 | Domain | Tầng khác | Cấm | Required, R-T01 |
 | Application | Domain | Cho phép | Logic miền dùng trong use case |
@@ -1154,8 +1153,9 @@ flowchart TB
 ```mermaid
 flowchart TB
     CLI["Swagger or HTTP Client - outside frontend scope"] -->|local HTTP; business JWT| RUN
-    ENV["Environment / user-secrets, no values in docs"] -.-> BOOT
+    ENV["Local .env / Compose environment, no values in docs"] -.-> BOOT
     ENV -.-> RUN
+    ENV -.-> SQL
     subgraph HOST["Local Docker Compose"]
         BOOT["One-shot migrator: migrate and seed"] -->|exit 0 before API start| RUN["API container"]
         SQL[("SQL Server container")]
@@ -1170,76 +1170,30 @@ flowchart TB
 |---|---|---|
 | Khởi động / pins | [Compose](../compose.yaml), [Dockerfile](../Dockerfile), [global.json](../global.json), [package manifest](../Directory.Packages.props) | Manifest Selected không chứng minh clean startup pass |
 | Migration / readiness | [DbMigrator](../tools/OrderInventory.DbMigrator/Program.cs) chạy trước API; [Program](../src/OrderInventory.Api/Program.cs) kiểm schema/Admin active | CLI [HealthProbe](../src/OrderInventory.Api/Hosting/HealthProbe.cs), không mở public health route |
-| Seed | Application seed owner, marker và data cùng transaction; không autocommit helper | [BootstrapSeedService](../src/OrderInventory.Application/Seeding/BootstrapSeedService.cs), [CatalogSeedService](../src/OrderInventory.Application/Seeding/CatalogSeedService.cs), [OrderSeedService](../src/OrderInventory.Application/Seeding/OrderSeedService.cs) hiện có; seed không là revenue oracle |
-| Secrets | `Initialize-Local.ps1` (local-only), `.env` bị ignore và user-secrets; [mẫu](../.env.example) không có giá trị thật | Không overwrite secret đã có; không đưa vào build args/log/report |
+| Seed | Application seed owner, marker và data cùng transaction; không autocommit helper | [BootstrapSeedService](../src/OrderInventory.Application/Seeding/BootstrapSeedService.cs), [CatalogSeedService](../src/OrderInventory.Application/Seeding/CatalogSeedService.cs), [OrderSeedService](../src/OrderInventory.Application/Seeding/OrderSeedService.cs) hiện có; [RevenueSeedService](../src/OrderInventory.Application/Seeding/RevenueSeedService.cs) sở hữu fixture doanh thu riêng, data/marker cùng transaction; oracle route ở README |
+| Secrets | [README](../README.md#cấu-hình-và-chạy-local) hướng dẫn tạo `.env` từ [mẫu](../.env.example); Compose cấp environment, SDK có thể dùng environment/user-secrets | Fresh Compose không phụ thuộc helper nội bộ hay user-secrets có sẵn; không đưa secret vào build args/log/report |
 | Logs | [Program](../src/OrderInventory.Api/Program.cs) cấu hình Serilog console | Retention/rate limit/hiệu năng vẫn TBD-14 |
 | Swagger | UI/spec anonymous chỉ Development — user Confirmed | Không mở ngoại lệ cho endpoint nghiệp vụ |
 | Persistence | Volume trong Compose giữ dữ liệu qua restart | Không tự xóa volume khi lỗi; backup/restore chưa thuộc v1 |
 
 V1 dừng ở chạy cục bộ. [README](../README.md#cấu-hình-và-chạy-local) giữ command và đường lấy credentials riêng trên máy; `report` (local-only) giữ kết quả môi trường/startup.
 
-### 7.6 API Surface — Current Identity and Proposed Business APIs
+### 7.6 API Surface — Current Executable Owners
 
-**Identity/catalog/inventory/Customer hiện có:** route/method/status được ghi tại [README — API hiện có](../README.md#api-hiện-có), với link tới controller/DTO/OpenAPI owner. UC-USR01 là umbrella, không có endpoint riêng. **Endpoint create/list/detail/complete/cancel đã có; Reporting vẫn Proposed**; các UC `include` cũng không có endpoint.
+[README — API hiện có](../README.md#api-hiện-có) và [Báo cáo doanh thu](../README.md#báo-cáo-doanh-thu) giữ API index duy nhất. [Controllers](../src/OrderInventory.Api/Controllers) sở hữu route/method/role; [Application](../src/OrderInventory.Application) sở hữu DTO/query/validation. [Program](../src/OrderInventory.Api/Program.cs) và [OpenAPI filters](../src/OrderInventory.Api/OpenApi) tạo [OpenAPI JSON](http://localhost:8080/swagger/v1/swagger.json) trong Development.
 
-| Method | Endpoint | UC | Quyền / trạng thái |
-|---|---|---|---|
-| GET | `/api/v1/categories` | UC-CAT01 | Admin, Staff |
-| GET | `/api/v1/categories/{id}` | UC-CAT02 | Admin, Staff |
-| POST | `/api/v1/categories` | UC-CAT03 | Admin |
-| PUT | `/api/v1/categories/{id}` | UC-CAT04 | Admin |
-| DELETE | `/api/v1/categories/{id}` | UC-CAT05 | Admin; soft delete, tham chiếu TBD-04 |
-| GET | `/api/v1/products` | UC-PRD01 | Admin, Staff |
-| GET | `/api/v1/products/{id}` | UC-PRD02 | Admin, Staff |
-| POST | `/api/v1/products` | UC-PRD03 | Admin |
-| PUT | `/api/v1/products/{id}` | UC-PRD04 | Admin |
-| DELETE | `/api/v1/products/{id}` | UC-PRD05 | Admin; soft delete |
-| GET | `/api/v1/inventory` | UC-INV01 | Admin, Staff |
-| POST | `/api/v1/inventory/receipts` | UC-INV02 | Admin, Staff |
-| POST | `/api/v1/inventory/adjustments` | UC-INV03 | Admin |
-| GET | `/api/v1/inventory/movements` | UC-INV04 | Admin/Staff Confirmed |
-| GET | `/api/v1/customers` | UC-CUS01 | Admin/Staff, Confirmed |
-| GET | `/api/v1/customers/{id}` | UC-CUS02 | Admin/Staff, Confirmed |
-| POST | `/api/v1/customers` | UC-CUS03 | Admin/Staff, Confirmed |
-| PUT | `/api/v1/customers/{id}` | UC-CUS04 | Admin/Staff, Confirmed |
-| DELETE | `/api/v1/customers/{id}` | UC-CUS05 | Admin; soft delete lặp 204, Confirmed |
-| GET | `/api/v1/customers/{id}/history` | UC-CUS06 | Admin; gồm customer đã xóa, Confirmed |
-| POST | `/api/v1/orders` | UC-ORD01 | Admin/Staff, Confirmed và Implemented |
-| GET | `/api/v1/orders` | UC-ORD02 | Admin/Staff mọi đơn Confirmed; query Selected/Implemented |
-| GET | `/api/v1/orders/{id}` | UC-ORD03 | Admin/Staff xem mọi đơn, Confirmed và Implemented |
-| POST | `/api/v1/orders/{id}/cancel` | UC-ORD04 | Admin mọi đơn, Staff chủ đơn; JSON body với reason optional;200OrderDto, repeat giữ audit/reason gốc |
-| POST | `/api/v1/orders/{id}/complete` | UC-ORD05 | Implemented; Admin mọi đơn, Staff chủ đơn; không body, 200 OrderDto |
-| GET | `/api/v1/reports/revenue?groupBy=day` | UC-REP01 | Admin |
-| GET | `/api/v1/reports/revenue?groupBy=month` | UC-REP02 | Admin |
-| GET | `/api/v1/reports/top-products` | UC-REP03 | Admin |
-
-Không có register, refresh, payment, shipment hay endpoint xóa đơn. Quyền lifecycle theo matrix Confirmed; quyền đọc mọi đơn giữ nguyên.
-
-**Proposed DTO/query contracts**
-
-| Contract | Nội dung dự kiến | Gate |
-|---|---|---|
-| CreateProductRequest | SKU, tên, categoryId, unit price | [Contracts](../src/OrderInventory.Application/Catalog/Contracts.cs), CatalogRules/Validation và CatalogSchemaFilter là owners hiện có |
-| ReceiptRequest / AdjustmentRequest | productId, integer quantity hoặc signed delta, reason | [Inventory contracts](../src/OrderInventory.Application/Inventory/Contracts.cs); quantity > 0, delta khác 0; reason bắt buộc cho adjustment |
-| CustomerRequest / CustomerDto / CustomerAuditDto | Profile và lịch sử field names; không nhận actor/isDeleted từ payload | [Customer contracts](../src/OrderInventory.Application/Customers/Contracts.cs), [CustomerSchemaFilter](../src/OrderInventory.Api/OpenApi/CustomerSchemaFilter.cs) hiện có; BR-21/22/23 |
-| CreateOrderRequest | CustomerId bắt buộc và 1–100 dòng productId/quantity | [Contracts](../src/OrderInventory.Application/Orders/Contracts.cs), [OrderPricingPolicy](../src/OrderInventory.Application/Orders/OrderPricingPolicy.cs); server price/total/actor, merge/bounds Confirmed |
-| CancelOrderRequest | JSON body bắt buộc; reason optional trim≤512, blank→null là kỹ thuật Selected | [Contracts](../src/OrderInventory.Application/Orders/Contracts.cs), [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs); actor/time server, repeat giữ reason gốc |
-| OrderDto | Snapshot/detail và completion/cancellation audit; DTO owner [Contracts](../src/OrderInventory.Application/Orders/Contracts.cs) | [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs); Admin/Staff xem mọi đơn, không Customer contact |
-| ListQuery | page/pageSize, allowed filter/sort và UTC interval | [Order contracts](../src/OrderInventory.Application/Orders/Contracts.cs) và [OrderQueryValidation](../src/OrderInventory.Application/Orders/OrderQueryValidation.cs) hiện có; report query vẫn Proposed |
-| ReportQuery | from, to, granularity hoặc metric/top N | Timezone, interval, max range và ranking TBD-06/14 |
-
-Identity DTO/query và ProblemDetails đã có owner dẫn ở mục 3.4 và 4.13. Đường dẫn query báo cáo trong bảng chỉ minh họa hai UC trên cùng resource; `day/month` và interval contract vẫn cần duyệt. Không expose raw SQL expression hay property arbitrary từ request.
+UC-USR01 là umbrella; UC-INV05, UC-ORD06 và UC-ORD07 là hành vi nội bộ, không có endpoint riêng. Lifecycle giữ quyền theo matrix Confirmed, độc lập với quyền đọc mọi đơn. Không có register/refresh, payment, shipment hoặc xóa đơn. Request không nhận raw SQL expression hay property tùy ý.
 
 ### 7.7 Cross-cutting Design and Architecture Risks
 
-| Concern | Proposed design | Giới hạn / bằng chứng cần có |
+| Concern | Selected design / owner | Giới hạn / bằng chứng cần có |
 |---|---|---|
 | Exception handling | GlobalExceptionHandler ánh xạ lỗi nghiệp vụ/infrastructure thành ProblemDetails | Authentication challenges/forbidden và model validation cũng cần tích hợp cùng shape; không mặc định exception handler bắt mọi response |
 | Validation | Manual Application validation Selected cho nền tảng; domain giữ invariant, DB giữ uniqueness/check/FK | Bounds nghiệp vụ mới vẫn phải chốt trước implementation |
 | Transaction ownership | OrderService/InventoryService sở hữu transaction theo UC; helper dùng transaction hiện hành | Không mở/commit transaction riêng cho movement hoặc từng dòng |
 | Concurrency | Conditional stock update và conditional status transition | Complete dùng order update lock và conditional Pending update trong ReadCommitted; owners EfOrderData/OrderConfiguration; kiểm trên SQL Server |
 | Historical reads | OrderLine snapshot, giữ Product/FK và đường đọc lịch sử có chủ ý | EF soft-delete filter/join không được làm mất dòng đơn; cần integration test |
-| Reporting | Aggregate tại database, chỉ projection, index theo query plan | Stored procedure không tự chứng minh nhanh; cần plan/đo theo fixture và policy |
+| Reporting | [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs) aggregate tại SQL Server qua ADO.NET parameters; range predicate trên CompletedAt, UTC+7 chỉ ở grouping; top aggregate/ROW_NUMBER không join Product | Index/query-plan evidence theo report thực thi; QA-12 latency target vẫn Proposed |
 | Observability | Serilog + trace correlation; log transaction outcome phù hợp | Không log body login/token; không coi timeout commit là rollback đã biết |
 | Authorization | JWT role + kiểm active/current role/version mỗi request đã có; Customer CRUD/audit Confirmed | Token policy theo BR-20; Admin/Staff xem mọi đơn Confirmed; lifecycle Admin mọi đơn, Staff chỉ đơn mình tạo Confirmed |
 | Customer audit | Application transaction bao phủ profile mutation và append audit; chỉ Admin đọc | BR-23; không ghi bản sao PII; database role hardening/retention chưa là tính năng v1 |
@@ -1251,7 +1205,7 @@ Không dùng EF InMemory hoặc mock để kết luận đã giải quyết tran
 
 ### 8.1 Quality Goals and Mechanisms
 
-| Attribute | Mục tiêu | Proposed design support |
+| Attribute | Mục tiêu | Selected design support |
 |---|---|---|
 | Integrity / consistency | Không âm kho, không lưu đơn dở, history khớp balance | Transaction chung, conditional update, DB constraints |
 | Security | Xác thực và phân quyền đúng; không lộ secret hoặc dữ liệu ngoài quyền | JWT/RBAC, resource policy, DTO, redaction và ProblemDetails |
@@ -1268,25 +1222,25 @@ Các measure có căn cứ AC là yêu cầu nghiệm thu. Các measure bổ sun
 
 | ID | Attribute / stimulus | Response dự kiến | Measure / acceptance | Status / source |
 |---|---|---|---|---|
-| QA-01 | Security: Staff gọi report hoặc user-management operation đã chốt | Từ chối, không chạy mutation hay trả dữ liệu bị cấm | Mọi request trong tập forbidden role cases trả 403; 0 dữ liệu/thay đổi ngoài quyền | Required, AC-02; Identity HTTP tests hiện có, report API chưa triển khai |
+| QA-01 | Security: Staff gọi report hoặc user-management operation đã chốt | Từ chối, không chạy mutation hay trả dữ liệu bị cấm | Mọi request trong tập forbidden role cases trả 403; 0 dữ liệu/thay đổi ngoài quyền | Required, AC-02; Identity HTTP tests hiện có, report source hiện có; evidence security theo report thực thi |
 | QA-02 | Atomicity: đơn nhiều dòng có một sản phẩm thiếu kho | Rollback đơn, dòng, số dư và movement | So sánh trước/sau: 0 Order/OrderLine/movement mới và 0 thay đổi stock của request thất bại | Required, AC-03 |
-| QA-03 | Concurrency: tồn = 1; hai request khác nhau đồng thời mua 1 | Một commit; request còn lại bị từ chối nghiệp vụ | Chính xác 1 đơn thành công, onHand = 0, 1 sale movement; không có thời điểm commit âm kho | Required, AC-04; cơ chế Proposed |
+| QA-03 | Concurrency: tồn = 1; hai request khác nhau đồng thời mua 1 | Một commit; request còn lại bị từ chối nghiệp vụ | Chính xác 1 đơn thành công, onHand = 0, 1 sale movement; không có thời điểm commit âm kho | Required, AC-04; writer Selected/Implemented tại TBD-01 |
 | QA-04 | Auditability: nhập, điều chỉnh hoặc bán làm đổi tồn | Ghi movement cùng thay đổi | Với mỗi thay đổi, đúng 1 row; balanceAfter khớp thời điểm cập nhật; chuỗi delta đối soát đúng tồn cuối | Required, AC-05 |
-| QA-05 | Historical correctness: tạo đơn rồi xóa mềm sản phẩm; mở rộng Proposed thêm sửa tên/giá trước khi xóa | Catalog ẩn sản phẩm; đơn vẫn hiển thị đúng thông tin | Required: xóa mềm không mất/sai thông tin đơn. Proposed theo BR-15: SKU/tên/giá/tổng snapshot bất biến qua đổi catalog; 0 dòng bị mất do filter/join | AC-07 Required; mở rộng snapshot Proposed |
-| QA-06 | Query correctness: fixture cố định, filter/sort/page sản phẩm và đơn | Chỉ trả dữ liệu đúng scope/filter, thứ tự ổn định | So kết quả từng trang với tập chuẩn; 0 dòng ngoài quyền, không thiếu/trùng trong dataset không đổi; page size đúng contract | Required, AC-06; chi tiết contract TBD |
-| QA-07 | Report correctness: fixture gồm đơn đủ/không đủ điều kiện và biên ngày/tháng | Aggregate theo policy được duyệt | Tổng và ranking khớp oracle độc lập; mỗi giao dịch biên thuộc đúng 1 bucket theo `[from,to)` Proposed | Required, AC-08; oracle gate TBD-06 |
-| QA-08 | Error safety: lỗi không dự kiến trong request | Global handler trả ProblemDetails, có correlation dự kiến | Proposed 500; 0 stack trace/password/token/connection secret trong response; log cũng không chứa secret | Required outcome, AC-09/R-T13 |
-| QA-09 | Local operability: chạy Compose với cấu hình hợp lệ trên môi trường sạch | Database sẵn sàng → migrate/seed → API ready, Swagger dùng được theo policy | API + SQL chạy, fixture tồn tại một lần; lặp startup không nhân đôi seed; thời gian ready tối đa TBD-13/14 | Required core, AC-01; idempotent seed Proposed |
+| QA-05 | Historical correctness: tạo đơn rồi sửa tên/giá và xóa mềm sản phẩm | Catalog ẩn sản phẩm; đơn vẫn hiển thị đúng thông tin | Xóa mềm không mất/sai thông tin đơn; SKU/tên/giá/tổng snapshot bất biến qua đổi catalog theo BR-15; 0 dòng bị mất do filter/join | AC-07 Required; snapshot Confirmed/Implemented |
+| QA-06 | Query correctness: fixture cố định, filter/sort/page sản phẩm và đơn | Chỉ trả dữ liệu đúng scope/filter, thứ tự ổn định | So kết quả từng trang với tập chuẩn; 0 dòng ngoài quyền, không thiếu/trùng trong dataset không đổi; page size đúng contract | Required, AC-06; defaults/bounds Selected tại query validation |
+| QA-07 | Report correctness: fixture gồm đơn đủ/không đủ điều kiện và biên ngày/tháng | Aggregate theo policy được duyệt | Tổng và ranking khớp oracle độc lập; mỗi giao dịch biên thuộc đúng1 bucket theo `[fromDate,toDate)` UTC+7 Confirmed; BR-24/25 | Required, AC-08; policy Confirmed, oracle/checks theo report thực thi |
+| QA-08 | Error safety: lỗi không dự kiến trong request | Global handler trả ProblemDetails, có traceId | Selected 500; 0 stack trace/password/token/connection secret trong response; log cũng không chứa secret | Required outcome, AC-09/R-T13 |
+| QA-09 | Local operability: chạy Compose với cấu hình hợp lệ trên môi trường sạch | Database sẵn sàng → migrate/seed → API ready, Swagger dùng được theo policy | API + SQL chạy, fixture tồn tại một lần; lặp startup không nhân đôi seed; probe timeouts tại manifest, SLA startup chưa chốt | Required core, AC-01; atomic marker/data seed Implemented |
 | QA-10 | Regression confidence: chạy suite sau thay đổi service | Unit tests chứng minh logic tạo đơn/trừ kho và lỗi liên quan | Các test thuộc scope đã chốt pass; test regression được thêm trước khi sửa lỗi | Required, AC-10/AGENTS; suite service/order hiện có local-only; kết quả theo execution report |
 | QA-11 | Lifecycle repeat/race: complete/complete, cancel/cancel hoặc complete/cancel cùng một Pending | Một terminal transition; repeat200 giữ audit gốc, cross-state409; không hoàn kho hai lần | Tối đa1 return mỗi lượng đã trừ; rollback nếu state/stock/history lỗi; complete không đổi kho | Confirmed policy; complete/cancel có source; kết quả checks/races theo execution report local |
 | QA-12 | Performance: tải list và report trên dataset đã đóng băng | Database paging/aggregation giữ thời gian đáp ứng trong mục tiêu | Candidate Proposed: 10 client đồng thời, mỗi client 100 request; 1.000 sản phẩm, 10.000 đơn × 2 dòng; p95 list ≤ 500 ms, report ≤ 2 s; cấu hình máy/index phải ghi lại | Proposed target, TBD-14; không phải số đo thực tế |
-| QA-13 | Architecture: thêm rule hoặc use case mới | Không tạo dependency ngược từ Domain, không đặt business logic ở HTTP controller | 0 project reference từ Domain tới ba tầng còn lại; unit test rule không cần HTTP/SQL | Required architectural outcome, R-T01; cách kiểm tra Proposed |
+| QA-13 | Architecture: thêm rule hoặc use case mới | Không tạo dependency ngược từ Domain, không đặt business logic ở HTTP controller | 0 project reference từ Domain tới ba tầng còn lại; unit test rule không cần HTTP/SQL | Required architectural outcome, R-T01; references tại project files và service tests local |
 | QA-14 | API contract: lỗi validation, thiếu token, thiếu role và lỗi nghiệp vụ | Error shape nhất quán dù không phải mọi lỗi đều ném exception | Tập kiểm thử mỗi nhóm trả ProblemDetails hợp lệ, không entity/secret; HTTP status theo contract | Required, R-T02; nền tảng lỗi đã Implemented, bằng chứng ở report |
 | QA-15 | Customer audit: tạo/sửa/xóa, kể cả lỗi audit và đọc sau xóa mềm | Customer/audit cùng commit hoặc rollback; Admin đọc history đúng customer, Staff bị từ chối | 0 mutation một phần khi ghi audit lỗi; 1 event cho mỗi thay đổi, 0 event cho normalized no-op/repeated delete; 0 contact values trong audit DTO; Staff history/delete 403; customer đã xóa vẫn có history | Confirmed BR-22/23; unit/real SQL/HTTP tests local |
 
-**Proposed revenue fixture minh họa, chỉ dùng sau khi duyệt policy:** Completed A có `2 × 100`, Completed B có `1 × 50` trong cùng bucket → doanh thu 250 đơn vị tiền; Pending/Cancelled không cộng vào. Thêm đơn đúng biên đầu/cuối ngày và tháng để kiểm tra timezone và khoảng nửa mở. Đây là dữ liệu giả để thiết kế test, không phải dữ liệu seed đã có, currency thực hay business rule đã duyệt.
+Oracle báo cáo phải tính độc lập từ fixture cố định theo BR-13/24/25, gồm status exclusion, UTC+7 day/month edges, zero/partial-month buckets, ranking và latest snapshot/soft delete. Demo tạo đơn hiện có không tự trở thành report oracle; fixture và kết quả thực thi thuộc seed owner/report riêng.
 
-### 8.3 Verification Strategy — Current Identity and Future Business Evidence
+### 8.3 Verification Strategy — Evidence Boundaries
 
 | Verification level | Chứng minh điều gì | Không được kết luận từ nó |
 |---|---|---|
@@ -1297,65 +1251,65 @@ Các measure có căn cứ AC là yêu cầu nghiệm thu. Các measure bổ sun
 | Report verification | Query và oracle độc lập trên fixture nhỏ đã biết, biên ngày/tháng, sản phẩm đã xóa | Không dùng chính output query làm expected value |
 | Targeted performance | Đo QA-12 sau khi đóng băng workload, môi trường và policy | Không gọi một query “tối ưu” chỉ vì viết stored procedure |
 
-Test service layer là Required. Boundary unit/SQL/HTTP đã Selected và có suite Identity; bài stock/order/report còn chờ phần triển khai tương ứng. Bài test tranh đơn vị cuối phải có điểm đồng bộ rõ cho hai request, một fixture riêng và assertion kết quả; không dùng vòng stress ngẫu nhiên để thay bằng chứng xác định. Test database phải tách khỏi dữ liệu phát triển và secret phải được cấp bên ngoài code.
+Test service layer là Required. Boundary unit/SQL/HTTP đã Selected; suite và execution evidence được giữ riêng trên máy, Reporting có evidence riêng theo scope. Bài test tranh đơn vị cuối phải có điểm đồng bộ rõ cho hai request, một fixture riêng và assertion kết quả; không dùng vòng stress ngẫu nhiên để thay bằng chứng xác định. Test database phải tách khỏi dữ liệu phát triển và secret phải được cấp bên ngoài code.
 
-Chỉ chạy test hiệu năng khi mục tiêu/workload đã duyệt. Lệnh chạy nằm trong [README](../README.md#kiểm-tra), kết quả và blocker nằm trong `report Phase 01–02` (local-only). Thiết kế và source tồn tại không thay bằng chứng test pass.
+Chỉ chạy test hiệu năng khi mục tiêu/workload đã duyệt. [README](../README.md#kiểm-tra) giữ route kiểm tra và giới hạn suite phân phối; kết quả/blocker theo baseline nằm trong execution/acceptance reports (local-only). Thiết kế và source tồn tại không thay bằng chứng test pass.
 
 ## 9. Traceability Matrix
 
-### 9.1 Requirements → Use Cases → Current or Proposed Design
+### 9.1 Requirements → Use Cases → Current Owners
 
-Identity/catalog/inventory/Customer dẫn tới owner hiện có; Complete/cancel có owners hiện có; Reporting vẫn Proposed ở mục 5–7. “Tất cả UC” chỉ những UC áp dụng trong inventory, không bổ sung chức năng để lấp bảng. Capability chưa rõ giữ gate TBD.
+Identity/catalog/inventory/Customer, complete/cancel và Reporting có executable owners bên dưới; business policy và lựa chọn kỹ thuật giữ trạng thái riêng. “Tất cả UC” chỉ những UC áp dụng trong inventory, không bổ sung chức năng để lấp bảng. Capability chưa rõ giữ gate TBD.
 
-| Requirement | Use Cases | Proposed design components | Verification / gate |
+| Requirement | Use Cases | Executable owners | Verification / gate |
 |---|---|---|---|
 | R-F01 | UC-AUTH01; precondition của tất cả UC được bảo vệ | [AuthenticationService](../src/OrderInventory.Application/Identity/AuthenticationService.cs), [token validator](../src/OrderInventory.Api/Security/CurrentAccountTokenValidator.cs) | QA-01/14; Identity contract Confirmed, evidence ở report |
-| R-F02 | Catalog/inventory/order/customer theo matrix; UC-REP01…03, UC-USR01 | ResourceAuthorizationPolicy, role checks ở boundary, application resource scope | QA-01; TBD-02/10 |
+| R-F02 | Catalog/inventory/order/customer theo matrix; UC-REP01…03, UC-USR01 | [Controllers](../src/OrderInventory.Api/Controllers), service guards và [OrderLifecyclePolicy](../src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs) | QA-01; TBD-02/10 đã Confirmed |
 | R-F03 | UC-CAT01…05, UC-PRD01…05 | [CatalogService](../src/OrderInventory.Application/Catalog/CatalogService.cs), [domain](../src/OrderInventory.Domain/Catalog), [EfCatalogData](../src/OrderInventory.Infrastructure/Persistence/EfCatalogData.cs) | QA-05/06; catalog policy Confirmed/Implemented |
 | R-F04 | UC-INV01…05; UC-ORD07, UC-ORD04 | [InventoryService](../src/OrderInventory.Application/Inventory/InventoryService.cs), [writer](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs), [reads](../src/OrderInventory.Infrastructure/Persistence/EfInventoryData.cs) | QA-03/04; receipt/adjust/history và order stock integration có source |
 | R-F05 | UC-CUS01…06 | [CustomersController](../src/OrderInventory.Api/Controllers/CustomersController.cs), [CustomerService](../src/OrderInventory.Application/Customers/CustomerService.cs), Customer/CustomerAuditEntry, [ICustomerData](../src/OrderInventory.Application/Abstractions/ICustomerData.cs) | BR-21/22/23, QA-15; field/delete/role/audit Confirmed; Customer–Order required FK hiện có |
 | R-F06 | UC-ORD01/02/03/04/05/06/07 hiện có | [OrdersController](../src/OrderInventory.Api/Controllers/OrdersController.cs), [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs), [OrderLifecyclePolicy](../src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs), [Order/OrderLine](../src/OrderInventory.Domain/Orders/Order.cs) | QA-02/03/11; lifecycle Confirmed; source có, verification theo execution report local |
-| R-F07 | UC-REP01…03 | ReportsController, RevenueReadService, RevenuePolicy, IRevenueQuery | QA-01/07; TBD-06 |
+| R-F07 | UC-REP01…03 | [ReportsController](../src/OrderInventory.Api/Controllers/ReportsController.cs), [RevenueReadService](../src/OrderInventory.Application/Reporting/RevenueReadService.cs), [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs), [IRevenueQuery](../src/OrderInventory.Application/Abstractions/IRevenueQuery.cs) | QA-01/07; policy Confirmed tại TBD-06, evidence theo report thực thi |
 | R-F08 | UC-USR01 umbrella; UC-USR02, UC-USR03, UC-USR04, UC-USR05, UC-USR06 | [UsersController](../src/OrderInventory.Api/Controllers/UsersController.cs), [UserAdministrationService](../src/OrderInventory.Application/Identity/UserAdministrationService.cs), [UserAccount](../src/OrderInventory.Domain/Identity/UserAccount.cs) | QA-01; BR-19/20, Identity tests hiện có |
 | R-T01 | Tất cả UC | [Solution/project references](../OrderInventory.sln), Application services, Domain thuần | QA-13; nền tảng hiện có |
 | R-T02 | Tất cả UC HTTP | [Identity contracts](../src/OrderInventory.Application/Identity/Contracts.cs), [ProblemResponses](../src/OrderInventory.Api/Errors/ProblemResponses.cs), [GlobalExceptionHandler](../src/OrderInventory.Api/Errors/GlobalExceptionHandler.cs) | QA-08/14; Identity/catalog/inventory Selected/Implemented |
 | R-T03 | UC-CAT01, UC-PRD01, UC-INV01/04, UC-CUS01/06, UC-ORD02; UC-USR02 | [Catalog queries](../src/OrderInventory.Application/Catalog/Contracts.cs), [Inventory queries](../src/OrderInventory.Application/Inventory/Contracts.cs), [Customer queries](../src/OrderInventory.Application/Customers/Contracts.cs), UserListQuery và [OrderListQuery](../src/OrderInventory.Application/Orders/Contracts.cs) hiện có | QA-06; order query defaults Selected tại executable owners |
 | R-T04 | UC-PRD05, UC-ORD03; UC-REP01…03 đọc lịch sử | OrderLine snapshots, historical read projections, giữ Product reference | QA-05; TBD-04/11 |
 | R-T05 | UC-ORD01/06/07; UC-INV05 | [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs), IUnitOfWorkTransaction, IInventoryWriter, [EfOrderData](../src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs) | QA-02; SQL rollback/source/race tests local, evidence execution report |
-| R-T06 | UC-ORD07, UC-INV03; mọi UC thay đổi tồn | StockRules, conditional update, check constraint | QA-03; gate TBD-01 |
+| R-T06 | UC-ORD07, UC-INV03; mọi UC thay đổi tồn | [EfInventoryWriter](../src/OrderInventory.Infrastructure/Persistence/EfInventoryWriter.cs), [InventoryConfiguration](../src/OrderInventory.Infrastructure/Persistence/Configurations/InventoryConfiguration.cs) | QA-03; writer Selected tại TBD-01 |
 | R-T07 | UC-INV02/03/05, UC-ORD07; UC-ORD04 hoàn kho | InventoryMovement, shared transaction writer | QA-04/11; không có write-behind history |
-| R-T08 | UC-REP01…03 | SqlRevenueQuery, RevenuePolicy, query/index design | QA-07/12; query plan và oracle TBD-06/14 |
-| R-T09 | Tất cả UC HTTP | OpenAPI description, Serilog integration, correlation | QA-08/09/14; config/sinks TBD-13/14 |
+| R-T08 | UC-REP01…03 | [SqlRevenueQuery](../src/OrderInventory.Infrastructure/Reporting/SqlRevenueQuery.cs), [RevenuePolicy](../src/OrderInventory.Application/Reporting/RevenuePolicy.cs), query/index design | QA-07; oracle/query plan theo report thực thi; QA-12 workload/latency vẫn Proposed |
+| R-T09 | Tất cả UC HTTP | [Program](../src/OrderInventory.Api/Program.cs), [OpenAPI filters](../src/OrderInventory.Api/OpenApi), [ProblemResponses](../src/OrderInventory.Api/Errors/ProblemResponses.cs) | QA-08/09/14; console Selected, retention/SLA TBD-14 |
 | R-T10 | UC-AUTH01, UC-USR02…06, UC-ORD/INV | `Application tests` (local-only), `SQL tests` (local-only), `HTTP tests` (local-only) | QA-10; order/stock tests local-only, kết quả theo execution report |
 | R-T11 | Hỗ trợ mọi UC sau bootstrap | [Compose](../compose.yaml), [DbMigrator](../tools/OrderInventory.DbMigrator/Program.cs), [BootstrapSeedService](../src/OrderInventory.Application/Seeding/BootstrapSeedService.cs), [HealthProbe](../src/OrderInventory.Api/Hosting/HealthProbe.cs) | QA-09; current evidence ở report |
-| R-T12 | Tài liệu hệ thống và API, không phải UC nghiệp vụ | [README](../README.md): ERD Identity, run guide và API owner | AC-11 toàn v1 chờ các phase nghiệp vụ và startup verification |
-| R-T13 | UC-AUTH01, UC-USR04 và hạ tầng mọi UC | `Initialize-Local` (local-only), [PasswordService](../src/OrderInventory.Infrastructure/Identity/PasswordService.cs), [mẫu cấu hình](../.env.example) | QA-08/14; không lưu secret/hash/token trong docs/report |
+| R-T12 | Tài liệu hệ thống và API, không phải UC nghiệp vụ | [README](../README.md): ERD ứng dụng, run guide và API/OpenAPI owners | AC-11: schema/route/run-guide reconciliation trong acceptance report local |
+| R-T13 | UC-AUTH01, UC-USR04 và hạ tầng mọi UC | [README configuration](../README.md#cấu-hình-và-chạy-local), [PasswordService](../src/OrderInventory.Infrastructure/Identity/PasswordService.cs), [mẫu cấu hình](../.env.example), [.dockerignore](../.dockerignore) | QA-08/14; không lưu secret/hash/token trong docs/report/build context |
 | R-S01 | Toàn bộ inventory theo scope | Một kho, một local deployment, không payment/frontend/tenant modules | Review scope và TBD register; không deploy v1 |
 
 ### 9.2 Brief Acceptance Criteria → Design Verification
 
-| Brief AC | Yêu cầu quan sát | Design / UC dự kiến | Bằng chứng cần có sau triển khai |
+| Brief AC | Yêu cầu quan sát | Design / UC | Bằng chứng nghiệm thu |
 |---|---|---|---|
 | AC-01 | Compose chạy API + SQL, tự migration/seed, Swagger mở được | Deployment/Bootstrap, UC-AUTH01 làm bước smoke tiếp theo | Chạy từ môi trường sạch; startup/seed và OpenAPI được kiểm chứng; QA-09 |
-| AC-02 | JWT; Staff bị 403 với endpoint Admin | UC-AUTH01, UC-USR02…06; UC-REP01…03 tương lai | HTTP Identity tests hiện có; kết quả ở report; report security chờ phase 6 |
+| AC-02 | JWT; Staff bị 403 với endpoint Admin | UC-AUTH01, UC-USR02…06; UC-REP01…03 | HTTP Identity tests hiện có; kết quả ở report; report security theo execution report riêng |
 | AC-03 | Thiếu kho trả ProblemDetails, không lưu gì | UC-ORD01/07, shared transaction | Snapshot dữ liệu trước/sau failed multiline order; QA-02 |
 | AC-04 | Hai đơn mua đơn vị cuối, đúng một thành công | UC-ORD07, conditional update | SQL Server concurrency test có đồng bộ; QA-03 |
 | AC-05 | Mỗi thay đổi có một history row, số dư đúng | UC-INV02/03/05, UC-ORD07; UC-ORD04 hoàn kho | Đối soát movement/balance trong fixture; QA-04 |
 | AC-06 | Sản phẩm/đơn paging/filter/sort | UC-PRD01, UC-ORD02 | HTTP/query fixture kiểm scope và thứ tự; QA-06 |
-| AC-07 | Xóa mềm sản phẩm, đơn cũ vẫn đúng | UC-PRD05, UC-ORD03 | Required: create → delete → read order; mở rộng Proposed thêm rename/reprice theo BR-15; QA-05 |
+| AC-07 | Xóa mềm sản phẩm, đơn cũ vẫn đúng | UC-PRD05, UC-ORD03 | Create → rename/reprice → delete → read order; retained snapshots Confirmed BR-15; QA-05 |
 | AC-08 | Báo cáo đúng dữ liệu mẫu đã biết | UC-REP01…03, RevenuePolicy, SqlRevenueQuery | Oracle theo policy được duyệt, biên ngày/tháng/ranking; QA-07 |
 | AC-09 | Lỗi chưa xử lý trả ProblemDetails, không stack trace | GlobalExceptionHandler và pipeline lỗi | Fault-injection HTTP test, kiểm response/log; QA-08/14 |
 | AC-10 | dotnet test pass; test tạo đơn/trừ kho | Application/Domain test boundary | Output suite thực tế, không thay bằng checklist thiết kế; QA-10 |
 | AC-11 | README có ERD, cách chạy, API list | README + thiết kế này làm route ban đầu | ERD/schema và OpenAPI khớp implementation; hướng dẫn chạy được thử lại |
 
-**Trạng thái bằng chứng:** Identity/catalog/stock và Customer CRUD/audit có unit/SQL/HTTP evidence trong report thực thi (local-only). Order create/detail đã có source; evidence SQL/HTTP xem execution report local. Order list đã có source và integration evidence; complete có source, verification theo execution report local. Cancel/hoàn kho có source; kiểm chứng5.2/5.3 theo execution report local. Reporting chưa triển khai. Chưa nghiệm thu toàn bộ v1; không suy ra hoàn thành từ tài liệu hoặc số test của các slice đã có.
+**Thẩm quyền bằng chứng:** Execution/acceptance reports (local-only) giữ baseline, command/exit, fixture/oracle, SQL/HTTP assertions và các check chưa đạt. Kết luận AC-01…11 phải dựa trên các receipt đó; source, tài liệu hoặc số test của một slice không thay được nghiệm thu toàn v1.
 
 ### 9.3 Consistency and Change Rules for This Design
 
-- Khi đổi lifecycle, đồng bộ UC-ORD04/05, state constraint, return movement, API và QA-11; RevenuePolicy vẫn cần quyết định riêng TBD-06.
-- Khi chốt quyền, dùng cùng matrix cho actor/UC/API/resource policy; không biến ô Staff TBD thành quyền mặc định.
-- Khi chốt SKU/delete/snapshot, đối chiếu conceptual model, UC-PRD03/05, historical query và QA-05.
-- Khi chốt report policy, cập nhật các UC-REP, formula, fixture và query contract; không sửa expected value để che sai lệch query.
+- Khi đổi lifecycle, đồng bộ UC-ORD04/05, state constraint, return movement, API và QA-11; giữ RevenuePolicy Confirmed riêng tại TBD-06 và đối chiếu report oracle.
+- Khi đổi quyền, đồng bộ actor/UC/API/service guards với cùng matrix và bằng chứng quyết định.
+- Khi đổi SKU/delete/snapshot, đối chiếu conceptual model, UC-PRD03/05, historical query và QA-05.
+- Khi đổi report policy, cập nhật các UC-REP, formula, fixture và query contract; không sửa expected value để che sai lệch query.
 - Khi triển khai, liên kết tới executable owners thật và đối chiếu lại tên Proposed; không giữ hai mô tả hành vi mâu thuẫn giữa thiết kế và source.
 
 ### 9.4 Source and Authority Index
@@ -1366,8 +1320,8 @@ Identity/catalog/inventory/Customer dẫn tới owner hiện có; Complete/cance
 | `brief.md` (local-only) | Nguồn yêu cầu nghiệp vụ, draft quyền, AC và câu hỏi mở |
 | `report_template.md` (local-only) | Chỉ tham khảo cấu trúc COMET và độ chi tiết; không mang actor/domain/stack vào thiết kế này |
 | [README.md](../README.md) | Điểm vào tài liệu project |
-| [system-design.md](system-design.md) | Contract Identity/catalog/inventory/Customer/Order đã chốt, complete/cancel có source; Reporting còn Proposed; không thay thế brief hoặc tự đóng TBD |
+| [system-design.md](system-design.md) | Contract Identity/catalog/inventory/Customer/Order đã chốt, complete/cancel có source; Reporting policy Confirmed/source hiện có; không thay thế brief hoặc tự đóng TBD |
 | `Implementation contract` (local-only) | Gate và lựa chọn thực thi có phân biệt user Confirmed với implementer Selected |
-| `Phase 01–02 report` (local-only) | Bằng chứng stateful và phần verification còn thiếu |
+| `Execution / acceptance reports` (local-only) | Bằng chứng stateful theo baseline/AC, giới hạn và blockers; không phân phối cùng source |
 
-Các executable owner hiện có được dẫn trong README và các dòng Identity/catalog/inventory/Customer ở trên. Customer–Order và complete/cancel có source; Reporting vẫn Proposed/TBD; không có deployment production được chọn hoặc thực hiện.
+Các executable owner hiện có được dẫn trong README và các dòng Identity/catalog/inventory/Customer ở trên. Customer–Order và complete/cancel có source; Reporting policy Confirmed/source hiện có; không có deployment production được chọn hoặc thực hiện.
