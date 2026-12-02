@@ -21,6 +21,7 @@ try
     await scope.ServiceProvider.GetRequiredService<BootstrapSeeder>().SeedAsync();
     await scope.ServiceProvider.GetRequiredService<CatalogSeedService>().SeedAsync();
     await scope.ServiceProvider.GetRequiredService<OrderSeedService>().SeedAsync();
+    await scope.ServiceProvider.GetRequiredService<RevenueSeedService>().SeedAsync();
     Console.WriteLine("Database migration and bootstrap completed.");
     return 0;
 }
