@@ -1,14 +1,14 @@
 x-application-environment: &application-environment
   DOTNET_ENVIRONMENT: Development
-  ConnectionStrings__Database: "Server=sql,1433;Database=${APP_DB_NAME:-OrderInventory};User Id=sa;Password=${SQL_SA_PASSWORD:?Run scripts/Initialize-Local.ps1 first};Encrypt=True;TrustServerCertificate=True"
+  ConnectionStrings__Database: "Server=sql,1433;Database=${APP_DB_NAME:-OrderInventory};User Id=sa;Password=${SQL_SA_PASSWORD:?Set the required value in .env (see README.md)};Encrypt=True;TrustServerCertificate=True"
   Jwt__Issuer: ${JWT_ISSUER:-OrderInventory.Local}
   Jwt__Audience: ${JWT_AUDIENCE:-OrderInventory.Client}
-  Jwt__SigningKeyBase64: ${JWT_SIGNING_KEY_BASE64:?Run scripts/Initialize-Local.ps1 first}
+  Jwt__SigningKeyBase64: ${JWT_SIGNING_KEY_BASE64:?Set the required value in .env (see README.md)}
   Jwt__AccessTokenMinutes: ${JWT_ACCESS_TOKEN_MINUTES:-30}
   Bootstrap__AdminLogin: ${BOOTSTRAP_ADMIN_LOGIN:?Provide the approved bootstrap login}
-  Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:?Run scripts/Initialize-Local.ps1 first}
+  Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:?Set the required value in .env (see README.md)}
   Bootstrap__StaffLogin: ${BOOTSTRAP_STAFF_LOGIN:?Provide the approved bootstrap login}
-  Bootstrap__StaffPassword: ${BOOTSTRAP_STAFF_PASSWORD:?Run scripts/Initialize-Local.ps1 first}
+  Bootstrap__StaffPassword: ${BOOTSTRAP_STAFF_PASSWORD:?Set the required value in .env (see README.md)}
 
 services:
   sql:
@@ -19,8 +19,8 @@ services:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
       MSSQL_MEMORY_LIMIT_MB: "1024"
-      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Run scripts/Initialize-Local.ps1 first}
-      SQLCMDPASSWORD: ${SQL_SA_PASSWORD:?Run scripts/Initialize-Local.ps1 first}
+      MSSQL_SA_PASSWORD: ${SQL_SA_PASSWORD:?Set the required value in .env (see README.md)}
+      SQLCMDPASSWORD: ${SQL_SA_PASSWORD:?Set the required value in .env (see README.md)}
     ports:
       - "127.0.0.1:${SQL_PORT:-14333}:1433"
     volumes:

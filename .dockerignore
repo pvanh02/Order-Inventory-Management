@@ -26,3 +26,21 @@
 **/*.log
 docs
 plans
+plan
+tests
+test
+scripts
+**/*.md
+**/brief.md
+**/workflow.md
+**/worflow.md
+**/development-workflow.md
+**/report_template.md
+**/report template.md
+.agents
+.aws
+**/*.bak
+**/*.mdf
+**/*.ndf
+**/*.ldf
+publish
