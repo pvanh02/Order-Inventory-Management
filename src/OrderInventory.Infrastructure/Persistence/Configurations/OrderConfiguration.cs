@@ -27,6 +27,8 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         entity.HasMany(item => item.Lines).WithOne().HasForeignKey(line => line.OrderId).OnDelete(DeleteBehavior.Restrict);
         entity.Navigation(item => item.Lines).HasField("lines").UsePropertyAccessMode(PropertyAccessMode.Field);
         entity.HasIndex(item => new { item.CreatedAt, item.Id });
+        entity.HasIndex(item => item.CompletedAt).HasFilter("[Status] = 2 AND [CompletedAt] IS NOT NULL")
+            .IncludeProperties(item => item.Total);
     }
 }
 

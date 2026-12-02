@@ -372,6 +372,11 @@ namespace OrderInventory.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CancelledBy");
 
+                    b.HasIndex("CompletedAt")
+                        .HasFilter("[Status] = 2 AND [CompletedAt] IS NOT NULL");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("CompletedAt"), new[] { "Total" });
+
                     b.HasIndex("CompletedBy");
 
                     b.HasIndex("CreatedBy");
