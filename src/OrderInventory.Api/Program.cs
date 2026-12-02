@@ -83,6 +83,7 @@ try
         options.SchemaFilter<OrderSchemaFilter>();
         options.OperationFilter<OrderListOperationFilter>();
         options.OperationFilter<OrderCompletionOperationFilter>();
+        options.OperationFilter<ReportOperationFilter>();
     });
 
     var app = builder.Build();
