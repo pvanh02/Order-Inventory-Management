@@ -1,0 +1,12 @@
+# Web frontend, layered on compose.yaml:
+#   docker compose -f compose.yaml -f compose.web.yaml up --build -d --wait
+services:
+  web:
+    image: orderinventory-web:local
+    build:
+      context: ./web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
