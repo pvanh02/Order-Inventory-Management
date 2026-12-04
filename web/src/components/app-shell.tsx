@@ -1,4 +1,4 @@
-import { Boxes, LogOut, Menu, Moon, Package, Sun, Tags, UserCog, Users } from 'lucide-react'
+import { BarChart3, Boxes, ClipboardList, LayoutDashboard, LogOut, Menu, Moon, Package, Sun, Tags, UserCog, Users } from 'lucide-react'
 import { Suspense, useState } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -7,10 +7,13 @@ import { useAuth } from '@/lib/auth'
 import { cn } from '@/lib/utils'
 
 const nav = [
+  { to: '/', label: 'Tổng quan', icon: LayoutDashboard, end: true },
+  { to: '/orders', label: 'Đơn hàng', icon: ClipboardList },
   { to: '/products', label: 'Sản phẩm', icon: Package },
   { to: '/categories', label: 'Danh mục', icon: Tags },
   { to: '/inventory', label: 'Tồn kho', icon: Boxes },
   { to: '/customers', label: 'Khách hàng', icon: Users },
+  { to: '/reports', label: 'Báo cáo', icon: BarChart3, admin: true },
   { to: '/users', label: 'Tài khoản', icon: UserCog, admin: true },
 ]
 
@@ -50,10 +53,11 @@ export function AppShell() {
           </div>
         </div>
         <nav aria-label="Điều hướng chính" className="flex-1 space-y-0.5 px-3 py-3">
-          {items.map(({ to, label, icon: Icon }) => (
+          {items.map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}
+              end={end}
               onClick={() => setOpen(false)}
               className={({ isActive }) =>
                 cn(
