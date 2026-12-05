@@ -6,7 +6,7 @@ using OrderInventory.Domain.Orders;
 
 namespace OrderInventory.Application.Orders;
 
-public sealed class OrderService(IOrderData data, ICustomerData customers, ICatalogData catalog, IInventoryWriter writer, TimeProvider clock)
+public sealed class OrderService(IOrderData data, ICustomerData customers, ICatalogData catalog, IInventoryWriter writer, TimeProvider clock, IRequestLock? locks = null)
 {
     public Task<PagedResult<OrderSummaryDto>> ListAsync(Actor actor, OrderListQuery query, CancellationToken cancellationToken)
     {
@@ -20,12 +20,65 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         return await data.ReadAsync(id, cancellationToken) ?? throw new NotFoundException("The order was not found.");
     }
 
-    public async Task<OrderDto> CreateAsync(Actor actor, CreateOrderRequest request, CancellationToken cancellationToken)
+    public async Task<OrderDto> CreateAsync(Actor actor, CreateOrderRequest request, CancellationToken cancellationToken) =>
+        (await CreateAsync(actor, request, null, cancellationToken)).Order;
+
+    /// <summary>
+    /// Creates an order. With an Idempotency-Key, repeating the same request returns the original order
+    /// (<c>Replayed</c> = true) instead of creating another one and deducting stock again.
+    /// </summary>
+    public async Task<(OrderDto Order, bool Replayed)> CreateAsync(Actor actor, CreateOrderRequest request, string? idempotencyKey, CancellationToken cancellationToken)
     {
         Authorize(actor);
         var normalized = OrderPricingPolicy.Normalize(request);
+        var key = OrderIdempotency.NormalizeKey(idempotencyKey);
+        if (key is null) return (await CreateOnceAsync(actor, request.CustomerId, normalized, null, cancellationToken), false);
+
+        var hash = OrderIdempotency.Hash(request.CustomerId, normalized);
+        if (await ReplayAsync(actor, key, hash, cancellationToken) is { } earlier) return (earlier, true);
+        // Redis only rejects a parallel duplicate early; the SQL key row below is what guarantees one order.
+        var lockKey = $"idem:{actor.UserId}:{key}";
+        if (locks is not null && !await locks.TryAcquireAsync(lockKey, OrderIdempotency.InFlightLock, cancellationToken))
+            throw new ConflictException("idempotency_key_in_progress", "A request with this Idempotency-Key is still being processed.");
+        try
+        {
+            if (await ReplayAsync(actor, key, hash, cancellationToken) is { } raced) return (raced, true);
+            return (await CreateOnceAsync(actor, request.CustomerId, normalized, (key, hash), cancellationToken), false);
+        }
+        catch (ConflictException error) when (error.Code == "duplicate_idempotency_key")
+        {
+            // A concurrent request with the same key committed first (possible when Redis was unavailable).
+            var winner = await ReplayAsync(actor, key, hash, cancellationToken);
+            if (winner is null) throw;
+            return (winner, true);
+        }
+        finally
+        {
+            if (locks is not null) await locks.ReleaseAsync(lockKey, CancellationToken.None);
+        }
+    }
+
+    private async Task<OrderDto?> ReplayAsync(Actor actor, string key, string hash, CancellationToken cancellationToken)
+    {
+        var record = await data.FindIdempotencyKeyAsync(actor.UserId, key, cancellationToken);
+        if (record is null || record.CreatedAt <= clock.GetUtcNow() - OrderIdempotency.Retention) return null;
+        if (record.RequestHash != hash)
+            throw new UnprocessableException("idempotency_key_mismatch", "This Idempotency-Key was already used for a different order request.");
+        return await data.ReadAsync(record.OrderId, cancellationToken) ?? throw new InvalidOperationException("The idempotent order is missing.");
+    }
+
+    private async Task<OrderDto> CreateOnceAsync(Actor actor, int customerId, IReadOnlyList<OrderLineRequest> normalized,
+        (string Key, string Hash)? idempotency, CancellationToken cancellationToken)
+    {
         await using var transaction = await data.BeginTransactionAsync(cancellationToken);
-        var result = await CreateCoreAsync(actor, request.CustomerId, normalized, cancellationToken);
+        if (idempotency is { } expiredKey) // an expired record for the same key must not block reuse
+            await data.DeleteIdempotencyKeysAsync(clock.GetUtcNow() - OrderIdempotency.Retention, actor.UserId, expiredKey.Key, cancellationToken);
+        var result = await CreateCoreAsync(actor, customerId, normalized, cancellationToken);
+        if (idempotency is { } record)
+        {
+            data.Add(OrderIdempotencyKey.Create(actor.UserId, record.Key, record.Hash, result.Id, clock.GetUtcNow()));
+            await data.SaveChangesAsync(cancellationToken);
+        }
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(result.Id); }

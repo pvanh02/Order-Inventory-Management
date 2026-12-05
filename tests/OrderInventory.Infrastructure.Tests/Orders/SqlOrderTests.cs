@@ -148,6 +148,46 @@ public sealed class SqlOrderTests(SqlServerFixture sql)
         Assert.Equal(1, data.CommitCalls);
     }
 
+    [Fact]
+    public async Task Retry_with_same_idempotency_key_after_lost_ack_returns_the_committed_order_once()
+    {
+        var s = await SetupAsync();
+        var key = Guid.NewGuid().ToString();
+        CommitOutcomeUnknownException error;
+        await using (var context = sql.CreateContext())
+            error = await Assert.ThrowsAsync<CommitOutcomeUnknownException>(() =>
+                Service(context, new LostAck(new EfOrderData(context))).CreateAsync(s.Actor, new(s.CustomerId, [new(s.First, 1)]), key, default));
+        await using var retry = sql.CreateContext();
+        var (order, replayed) = await Service(retry).CreateAsync(s.Actor, new(s.CustomerId, [new(s.First, 1)]), key, default);
+        Assert.True(replayed);
+        Assert.Equal(error.OrderId, order.Id);
+        await using var verify = sql.CreateContext();
+        Assert.Equal(1, (await verify.InventoryBalances.SingleAsync(item => item.ProductId == s.First)).OnHand);
+        Assert.Equal(1, await verify.InventoryMovements.CountAsync(item => item.ProductId == s.First && item.Type == MovementType.Sale));
+    }
+
+    [Fact]
+    public async Task Concurrent_requests_with_one_key_and_no_redis_lock_create_exactly_one_order()
+    {
+        var s = await SetupAsync();
+        var key = Guid.NewGuid().ToString();
+        // Same customer: the second request queues on the customer lock, so every interleaving (early replay or PK conflict) must yield one order.
+        int ordersBefore;
+        await using (var before = sql.CreateContext()) ordersBefore = await before.Orders.CountAsync();
+        async Task<(OrderDto Order, bool Replayed)> Send()
+        {
+            await using var context = sql.CreateContext();
+            return await Service(context).CreateAsync(s.Actor, new(s.CustomerId, [new(s.First, 1)]), key, default);
+        }
+        var results = await Task.WhenAll(Send(), Send());
+        Assert.Equal(results[0].Order.Id, results[1].Order.Id);
+        Assert.Single(results, item => item.Replayed);
+        await using var verify = sql.CreateContext();
+        Assert.Equal(ordersBefore + 1, await verify.Orders.CountAsync());
+        Assert.Equal(1, (await verify.InventoryBalances.SingleAsync(item => item.ProductId == s.First)).OnHand);
+        Assert.Equal(1, await verify.OrderIdempotencyKeys.CountAsync(item => item.Key == key));
+    }
+
     [Theory]
     [InlineData("customer")]
     [InlineData("product")]
@@ -212,6 +252,9 @@ public sealed class SqlOrderTests(SqlServerFixture sql)
         public Task SaveChangesAsync(CancellationToken ct) => inner.SaveChangesAsync(ct);
         public Task<OrderDto?> ReadAsync(int id, CancellationToken ct) => inner.ReadAsync(id, ct);
         public Task<PagedResult<OrderSummaryDto>> ListAsync(OrderListQuery query, CancellationToken ct) => inner.ListAsync(query, ct);
+        public Task<OrderIdempotencyKey?> FindIdempotencyKeyAsync(int actorId, string key, CancellationToken ct) => inner.FindIdempotencyKeyAsync(actorId, key, ct);
+        public void Add(OrderIdempotencyKey key) => inner.Add(key);
+        public Task<int> DeleteIdempotencyKeysAsync(DateTimeOffset before, int? actorId, string? key, CancellationToken ct) => inner.DeleteIdempotencyKeysAsync(before, actorId, key, ct);
         private sealed class Transaction(IUnitOfWorkTransaction inner, LostAck owner) : IUnitOfWorkTransaction
         {
             public async Task CommitAsync(CancellationToken ct) { owner.CommitCalls++; await inner.CommitAsync(ct); throw new IOException("Injected lost commit acknowledgement"); }

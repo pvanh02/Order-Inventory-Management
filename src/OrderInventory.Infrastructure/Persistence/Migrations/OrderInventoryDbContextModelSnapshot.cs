@@ -393,6 +393,39 @@ namespace OrderInventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OrderInventory.Domain.Orders.OrderIdempotencyKey", b =>
+                {
+                    b.Property<int>("ActorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Key")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RequestHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.HasKey("ActorId", "Key")
+                        .HasName("PK_OrderIdempotencyKeys");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("OrderId");
+
+                    b.ToTable("OrderIdempotencyKeys", (string)null);
+                });
+
             modelBuilder.Entity("OrderInventory.Domain.Orders.OrderLine", b =>
                 {
                     b.Property<int>("Id")
@@ -547,6 +580,21 @@ namespace OrderInventory.Infrastructure.Persistence.Migrations
                     b.HasOne("OrderInventory.Domain.Customers.Customer", null)
                         .WithMany()
                         .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OrderInventory.Domain.Orders.OrderIdempotencyKey", b =>
+                {
+                    b.HasOne("OrderInventory.Domain.Identity.UserAccount", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("OrderInventory.Domain.Orders.Order", null)
+                        .WithMany()
+                        .HasForeignKey("OrderId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -25,6 +25,7 @@ try
     builder.Host.UseSerilog((context, configuration) => configuration
         .ReadFrom.Configuration(context.Configuration).Enrich.FromLogContext().WriteTo.Console());
     builder.Services.AddInfrastructure(builder.Configuration);
+    builder.Services.AddHostedService<OrderInventory.Api.Hosting.IdempotencyKeyCleanup>();
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
     builder.Services.AddProblemDetails();
     builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>

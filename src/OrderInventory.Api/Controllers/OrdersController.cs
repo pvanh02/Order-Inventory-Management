@@ -30,9 +30,12 @@ public sealed class OrdersController(OrderService orders) : ControllerBase
 
     [HttpPost]
     [ProducesResponseType<OrderDto>(201)]
-    public async Task<ActionResult<OrderDto>> Create(CreateOrderRequest request, CancellationToken cancellationToken)
+    [ProducesResponseType<ProblemDetails>(422)]
+    public async Task<ActionResult<OrderDto>> Create(CreateOrderRequest request,
+        [FromHeader(Name = "Idempotency-Key")] string? idempotencyKey, CancellationToken cancellationToken)
     {
-        var order = await orders.CreateAsync(CurrentActor.Get(User), request, cancellationToken);
+        var (order, replayed) = await orders.CreateAsync(CurrentActor.Get(User), request, idempotencyKey, cancellationToken);
+        if (replayed) Response.Headers["Idempotent-Replayed"] = "true";
         return CreatedAtAction(nameof(Get), new { id = order.Id }, order);
     }
 

@@ -41,6 +41,9 @@ public sealed class CancellationServiceTests
     private static OrderService Service(Store data)=>new(data,null!,null!,data,TimeProvider.System);
     private sealed class Store:IOrderData,IInventoryWriter
     {
+        public Task<OrderIdempotencyKey?> FindIdempotencyKeyAsync(int actorId, string key, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(OrderIdempotencyKey key) => throw new NotSupportedException();
+        public Task<int> DeleteIdempotencyKeysAsync(DateTimeOffset before, int? actorId, string? key, CancellationToken ct) => throw new NotSupportedException();
         private OrderStatus status=OrderStatus.Pending;private string? reason;private DateTimeOffset? time;private int? actor;
         public string? Failure;public int Commits,Saves,Begins;public List<StockChange> Changes=[];
         public Task<IUnitOfWorkTransaction> BeginTransactionAsync(CancellationToken ct){Begins++;return Task.FromResult<IUnitOfWorkTransaction>(new Transaction(this));}

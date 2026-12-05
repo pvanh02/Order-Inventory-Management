@@ -24,8 +24,10 @@ function CreateOrderDialog({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate()
   const [customer, setCustomer] = useState<Customer | null>(null)
   const [lines, setLines] = useState<Line[]>([])
+  // One key per dialog: resending after a lost response returns the same order instead of a duplicate.
+  const [idempotencyKey] = useState(() => crypto.randomUUID())
   const create = useAction(
-    () => api<Order>('/orders', { method: 'POST', body: { customerId: customer!.id, lines: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })) } }),
+    () => api<Order>('/orders', { method: 'POST', headers: { 'Idempotency-Key': idempotencyKey }, body: { customerId: customer!.id, lines: lines.map((l) => ({ productId: l.product.id, quantity: l.quantity })) } }),
     ['orders', 'products', 'inventory', 'movements'],
   )
   const setQuantity = (productId: number, quantity: number) => setLines((all) => all.map((l) => (l.product.id === productId ? { ...l, quantity: Math.max(1, quantity) } : l)))
@@ -79,9 +81,9 @@ function CreateOrderDialog({ onClose }: { onClose: () => void }) {
         {unknownOrder && <Button variant="link" className="justify-start px-0" asChild><Link to={`/orders/${unknownOrder}`}>Mở đơn #{unknownOrder} để đối soát</Link></Button>}
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={create.isPending}>Hủy bỏ</Button>
-          <Button disabled={!customer || lines.length === 0 || lines.length > 100 || create.isPending || !!unknownOrder}
+          <Button disabled={!customer || lines.length === 0 || lines.length > 100 || create.isPending}
             onClick={() => create.mutate(undefined, { onSuccess: (order) => { toast.success(`Đã tạo đơn #${order.id}`); navigate(`/orders/${order.id}`) } })}>
-            Tạo đơn
+            {unknownOrder ? 'Thử lại' : 'Tạo đơn'}
           </Button>
         </DialogFooter>
       </DialogContent>

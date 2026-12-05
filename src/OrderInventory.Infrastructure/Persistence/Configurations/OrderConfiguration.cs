@@ -51,3 +51,17 @@ internal sealed class OrderLineConfiguration : IEntityTypeConfiguration<OrderLin
         entity.HasOne<Product>().WithMany().HasForeignKey(item => item.ProductId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class OrderIdempotencyKeyConfiguration : IEntityTypeConfiguration<OrderIdempotencyKey>
+{
+    public void Configure(EntityTypeBuilder<OrderIdempotencyKey> entity)
+    {
+        entity.ToTable("OrderIdempotencyKeys");
+        entity.HasKey(item => new { item.ActorId, item.Key }).HasName("PK_OrderIdempotencyKeys");
+        entity.Property(item => item.Key).HasMaxLength(OrderIdempotencyKey.MaximumKeyLength).IsUnicode(false);
+        entity.Property(item => item.RequestHash).HasMaxLength(64).IsFixedLength().IsUnicode(false);
+        entity.HasIndex(item => item.CreatedAt);
+        entity.HasOne<UserAccount>().WithMany().HasForeignKey(item => item.ActorId).OnDelete(DeleteBehavior.Restrict);
+        entity.HasOne<Order>().WithMany().HasForeignKey(item => item.OrderId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
