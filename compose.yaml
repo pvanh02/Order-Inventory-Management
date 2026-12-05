@@ -9,6 +9,7 @@ x-application-environment: &application-environment
   Bootstrap__AdminPassword: ${BOOTSTRAP_ADMIN_PASSWORD:?Set the required value in .env (see README.md)}
   Bootstrap__StaffLogin: ${BOOTSTRAP_STAFF_LOGIN:?Provide the approved bootstrap login}
   Bootstrap__StaffPassword: ${BOOTSTRAP_STAFF_PASSWORD:?Set the required value in .env (see README.md)}
+  ConnectionStrings__Redis: "redis:6379"
 
 services:
   sql:
@@ -32,6 +33,19 @@ services:
       start_period: 30s
       retries: 24
 
+  redis:
+    image: redis:8.4-alpine@sha256:ff72f74e4f471df79ed920aa8bbc35efe72ff8a1f8acdc50aad5dbb9b14a4034
+    command: ["redis-server", "--appendonly", "yes", "--save", ""]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-16379}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
   migrator:
     image: orderinventory-migrator:local
     platform: linux/amd64
@@ -54,11 +68,15 @@ services:
       <<: *application-environment
       ASPNETCORE_ENVIRONMENT: Development
       ASPNETCORE_HTTP_PORTS: "8080"
+      Caching__Enabled: ${CACHING_ENABLED:-true}
     ports:
       - "127.0.0.1:${API_PORT:-8080}:8080"
     depends_on:
       migrator:
         condition: service_completed_successfully
+      redis:
+        condition: service_healthy
 
 volumes:
   sql-data:
+  redis-data:
