@@ -20,6 +20,9 @@ public sealed class ConflictException : AppException
     public ConflictException(string code, string message) : base(code, message) { }
 }
 
+/// <summary>Request is well-formed but conflicts with what an earlier request under the same key asked for (422).</summary>
+public sealed class UnprocessableException(string code, string message) : AppException(code, message);
+
 public sealed class ValidationException(IReadOnlyDictionary<string, string[]> errors)
     : AppException("validation", "One or more validation errors occurred.")
 {

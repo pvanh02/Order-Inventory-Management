@@ -92,7 +92,7 @@ Contract DTO/validation thuộc [Application Identity](src/OrderInventory.Applic
 | PUT | `/api/v1/customers/{id}` | UC-CUS04 | Admin/Staff; 200, thay thế toàn bộ profile |
 | DELETE | `/api/v1/customers/{id}` | UC-CUS05 | Admin; 204, kể cả xóa lặp |
 | GET | `/api/v1/customers/{id}/history` | UC-CUS06 | Admin; 200, đọc được sau xóa mềm |
-| POST | `/api/v1/orders` | UC-ORD01 | Admin/Staff; 201 + Location, Pending; bắt buộc Customer chưa xóa |
+| POST | `/api/v1/orders` | UC-ORD01 | Admin/Staff; 201 + Location, Pending; bắt buộc Customer chưa xóa; header `Idempotency-Key` tùy chọn |
 | GET | `/api/v1/orders/{id}` | UC-ORD03 | Admin/Staff xem mọi đơn; 200 OrderDto với snapshots |
 | GET | `/api/v1/orders` | UC-ORD02 | Admin/Staff xem mọi đơn; 200 PagedResult<OrderSummaryDto> |
 | POST | `/api/v1/orders/{id}/complete` | UC-ORD05 | Không body; Admin mọi đơn, Staff chỉ đơn mình tạo; 200 OrderDto |
@@ -112,7 +112,7 @@ Ví dụ tìm khách: `/api/v1/customers?search=An&sort=name&page=1&pageSize=20`
 
 Đơn hàng dùng [OrderService](src/OrderInventory.Application/Orders/OrderService.cs), [contracts](src/OrderInventory.Application/Orders/Contracts.cs) và [OrderPricingPolicy](src/OrderInventory.Application/Orders/OrderPricingPolicy.cs); HTTP tại [OrdersController](src/OrderInventory.Api/Controllers/OrdersController.cs). Tối đa 100 dòng đầu vào; gộp productId trùng, quantity sau gộp tối đa int.MaxValue. SKU/tên/giá lấy từ server dưới transaction và giữ snapshot. Giá/tổng là VND nguyên, tối đa 18 chữ số cho từng dòng và cả đơn; vượt giới hạn trả 400. History hỗ trợ `type=Sale|CancellationReturn`; DB giữ tham chiếu đúng dòng đơn/product, tối đa một Sale và một CancellationReturn cho mỗi dòng chuẩn hóa. Thiếu kho trả 409 và không lưu một phần đơn/kho/history.
 
-POST tạo đơn không có idempotency key và không tự retry. Nếu lỗi tại commit trả 503 `commit_outcome_unknown`, `orderId` và traceId để đối soát bằng GET trước khi gửi lại. Khi mất toàn bộ phản hồi mạng, không thể suy ra đơn chưa được lưu. GET dùng retained snapshots, không phụ thuộc Product/Customer còn active. Customer contact không được sao chép vào DTO đơn.
+POST tạo đơn không tự retry. Gửi header `Idempotency-Key` (1–64 ký tự chữ/số/`-`/`_`, ví dụ UUID) thì gửi lại cùng khóa trong 24 giờ trả 201 với **đúng đơn cũ** (kèm header `Idempotent-Replayed: true`), không tạo đơn hay trừ kho lần nữa; cùng khóa nhưng nội dung khác trả 422 `idempotency_key_mismatch`; khóa đang được xử lý trả 409 `idempotency_key_in_progress`. Khóa gắn với người gửi. Không gửi header thì hành vi như v1: lỗi tại commit trả 503 `commit_outcome_unknown`, `orderId` và traceId để đối soát bằng GET trước khi gửi lại; có header thì gửi lại cùng khóa là cách đối soát an toàn. Khi mất toàn bộ phản hồi mạng, không thể suy ra đơn chưa được lưu. GET dùng retained snapshots, không phụ thuộc Product/Customer còn active. Customer contact không được sao chép vào DTO đơn.
 
 Quyết định lifecycle nằm trong [COMET — Business rules](docs/system-design.md#17-business-rule-register). Hoàn tất chuyển Pending → Completed, không đổi tồn/lịch sử kho; `completedAt` và `completedBy` lấy từ server. Gọi hoàn tất lặp trả 200, giữ nguyên audit gốc. Staff hoàn tất đơn người khác trả 403; không tìm thấy đơn trả 404; trạng thái không hợp lệ trả 409 `invalid_order_state`. Commit chưa rõ kết quả dùng cùng contract 503/đối soát, không tự retry. Owners là [OrderLifecyclePolicy](src/OrderInventory.Application/Orders/OrderLifecyclePolicy.cs), [OrderService](src/OrderInventory.Application/Orders/OrderService.cs) và [EfOrderData](src/OrderInventory.Infrastructure/Persistence/EfOrderData.cs). Hủy chỉ áp dụng Pending, hoàn lượng gốc một lần cùng transaction với trạng thái và `CancellationReturn`; vẫn hoàn được Product đã xóa mềm. `cancelledAt`/`cancelledBy` lấy từ server, `cancellationReason` giữ lý do ban đầu. Lý do là lựa chọn kỹ thuật Selected: optional, trim tối đa512 ký tự, blank→null; request cần JSON body, `{}` hợp lệ. Lặp hủy trả200 giữ audit/reason gốc; hủy Completed hoặc complete Cancelled trả409. Chính sách doanh thu được xác nhận riêng tại [COMET — Business rules](docs/system-design.md#17-business-rule-register).
 
@@ -137,6 +137,8 @@ erDiagram
     UserAccounts |o--o{ Orders : completes
     UserAccounts |o--o{ Orders : cancels
     Orders ||--|{ OrderLines : contains
+    Orders ||--o{ OrderIdempotencyKeys : createdBy
+    UserAccounts ||--o{ OrderIdempotencyKeys : sends
     Products ||--o{ OrderLines : referencedBy
     OrderLines |o--o{ InventoryMovements : saleOrCancellationSource
     Orders {
@@ -225,6 +227,13 @@ erDiagram
         int TokenVersion
         datetimeoffset CreatedAt
         rowversion RowVersion
+    }
+    OrderIdempotencyKeys {
+        int ActorId PK,FK
+        varchar Key PK "max 64"
+        char RequestHash "SHA-256 hex"
+        int OrderId FK
+        datetimeoffset CreatedAt "kept 24 hours"
     }
     SeedHistory {
         int Id PK

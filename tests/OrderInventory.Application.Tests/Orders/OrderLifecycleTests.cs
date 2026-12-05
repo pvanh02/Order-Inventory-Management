@@ -82,6 +82,9 @@ public sealed class OrderLifecycleTests
     private sealed class Clock(DateTimeOffset now) : TimeProvider { public override DateTimeOffset GetUtcNow() => now; }
     private sealed class Store : IOrderData
     {
+        public Task<OrderIdempotencyKey?> FindIdempotencyKeyAsync(int actorId, string key, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(OrderIdempotencyKey key) => throw new NotSupportedException();
+        public Task<int> DeleteIdempotencyKeysAsync(DateTimeOffset before, int? actorId, string? key, CancellationToken ct) => throw new NotSupportedException();
         private OrderStatus status = OrderStatus.Pending;
         private DateTimeOffset? completedAt;
         private int? completedBy;

@@ -36,6 +36,33 @@ public sealed class OrderHttpTests : ApiTestBase
         Assert.Equal("Sale", Assert.Single((await history.Content.ReadFromJsonAsync<PagedResult<MovementDto>>())!.Items).Type);
     }
     [Fact]
+    public async Task Idempotency_key_replays_rejects_mismatch_and_validates_format()
+    {
+        var (customer, product) = await SetupAsync();
+        async Task<HttpResponseMessage> Post(string key, int quantity)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/orders") { Content = JsonContent.Create(new CreateOrderRequest(customer, [new(product, quantity)])) };
+            request.Headers.Add("Idempotency-Key", key);
+            return await Client.SendAsync(request);
+        }
+        var key = Guid.NewGuid().ToString();
+        using var first = await Post(key, 1);
+        using var second = await Post(key, 1);
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, second.StatusCode);
+        Assert.False(first.Headers.Contains("Idempotent-Replayed"));
+        Assert.Equal("true", Assert.Single(second.Headers.GetValues("Idempotent-Replayed")));
+        Assert.Equal((await first.Content.ReadFromJsonAsync<OrderDto>())!.Id, (await second.Content.ReadFromJsonAsync<OrderDto>())!.Id);
+        using var mismatch = await Post(key, 2);
+        Assert.Equal("idempotency_key_mismatch", (await ProblemAsync(mismatch, HttpStatusCode.UnprocessableEntity)).GetProperty("errorCode").GetString());
+        using var invalid = await Post("not a key!", 1);
+        await ProblemAsync(invalid, HttpStatusCode.BadRequest);
+        await using var verify = Sql.CreateContext();
+        Assert.Equal(1, await verify.Orders.CountAsync());
+        Assert.Equal(1, (await verify.InventoryBalances.SingleAsync(item => item.ProductId == product)).OnHand);
+    }
+
+    [Fact]
     public async Task Staff_can_create_and_admin_can_read_the_order()
     {
         var (customer, product) = await SetupAsync();

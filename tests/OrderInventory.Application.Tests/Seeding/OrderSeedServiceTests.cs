@@ -30,6 +30,9 @@ public sealed class OrderSeedServiceTests
     }
     private sealed class Owner : IOrderData, ISeedHistoryStore
     {
+        public Task<OrderIdempotencyKey?> FindIdempotencyKeyAsync(int actorId, string key, CancellationToken ct) => throw new NotSupportedException();
+        public void Add(OrderIdempotencyKey key) => throw new NotSupportedException();
+        public Task<int> DeleteIdempotencyKeysAsync(DateTimeOffset before, int? actorId, string? key, CancellationToken ct) => throw new NotSupportedException();
         public bool Exists { get; init; }
         public int Saves, Commits, Disposals;
         public Task<OrderLifecycleState?> LockLifecycleAsync(int id, CancellationToken ct) => throw new NotSupportedException();

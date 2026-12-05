@@ -19,8 +19,21 @@ public sealed class EfOrderData(OrderInventoryDbContext context) : IOrderData
     public async Task SaveChangesAsync(CancellationToken cancellationToken)
     {
         RequireTransaction();
-        await PersistenceErrors.ExecuteAsync(() => context.SaveChangesAsync(cancellationToken));
+        await PersistenceErrors.ExecuteAsync(() => context.SaveChangesAsync(cancellationToken),
+            "PK_OrderIdempotencyKeys", "duplicate_idempotency_key", "The idempotency key was used by a concurrent request.");
     }
+    public Task<OrderIdempotencyKey?> FindIdempotencyKeyAsync(int actorId, string key, CancellationToken cancellationToken) =>
+        PersistenceErrors.ExecuteAsync(() => context.OrderIdempotencyKeys.AsNoTracking()
+            .SingleOrDefaultAsync(item => item.ActorId == actorId && item.Key == key, cancellationToken));
+    public void Add(OrderIdempotencyKey key)
+    {
+        RequireTransaction();
+        context.OrderIdempotencyKeys.Add(key);
+    }
+    public Task<int> DeleteIdempotencyKeysAsync(DateTimeOffset createdBefore, int? actorId, string? key, CancellationToken cancellationToken) =>
+        PersistenceErrors.ExecuteAsync(() => context.OrderIdempotencyKeys
+            .Where(item => item.CreatedAt < createdBefore && (actorId == null || item.ActorId == actorId) && (key == null || item.Key == key))
+            .ExecuteDeleteAsync(cancellationToken));
     public async Task<OrderDto?> ReadAsync(int id, CancellationToken cancellationToken)
     {
         var order = await context.Orders.AsNoTracking().Include(item => item.Lines).SingleOrDefaultAsync(item => item.Id == id, cancellationToken);

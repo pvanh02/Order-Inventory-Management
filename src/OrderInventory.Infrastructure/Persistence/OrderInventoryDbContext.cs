@@ -19,6 +19,7 @@ public sealed class OrderInventoryDbContext(DbContextOptions<OrderInventoryDbCon
     public DbSet<CustomerAuditEntry> CustomerAuditEntries => Set<CustomerAuditEntry>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderLine> OrderLines => Set<OrderLine>();
+    public DbSet<OrderIdempotencyKey> OrderIdempotencyKeys => Set<OrderIdempotencyKey>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
