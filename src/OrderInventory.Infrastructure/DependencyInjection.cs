@@ -10,6 +10,8 @@ using OrderInventory.Application.Inventory;
 using OrderInventory.Application.Customers;
 using OrderInventory.Application.Orders;
 using OrderInventory.Infrastructure.Configuration;
+using OrderInventory.Infrastructure.Coordination;
+using StackExchange.Redis;
 using OrderInventory.Infrastructure.Identity;
 using OrderInventory.Infrastructure.Persistence;
 
@@ -27,6 +29,7 @@ public static class DependencyInjection
             .Validate(JwtOptions.IsValid, "JWT configuration is invalid.").ValidateOnStart();
         services.AddOptions<BootstrapOptions>().Bind(configuration.GetSection(BootstrapOptions.SectionName));
         services.TryAddSingleton(TimeProvider.System);
+        AddCoordination(services, configuration);
         services.AddScoped<IUserStore, EfUserStore>();
         services.AddScoped<ISeedHistoryStore, EfSeedHistoryStore>();
         services.AddSingleton<IPasswordService, PasswordService>();
@@ -50,5 +53,33 @@ public static class DependencyInjection
         services.AddScoped<OrderSeedService>();
         services.AddScoped<RevenueSeedService>();
         return services;
+    }
+
+    // Redis when configured; otherwise a single-process fallback with the same contracts.
+    private static void AddCoordination(IServiceCollection services, IConfiguration configuration)
+    {
+        var redis = configuration.GetConnectionString("Redis");
+        if (string.IsNullOrWhiteSpace(redis))
+        {
+            services.TryAddSingleton<MemoryCoordination>();
+        }
+        else
+        {
+            var options = ConfigurationOptions.Parse(redis);
+            options.AbortOnConnectFail = false; // start and keep serving while Redis is unavailable
+            options.ConnectTimeout = 2000;
+            options.SyncTimeout = options.AsyncTimeout = 1000;
+            services.TryAddSingleton<IConnectionMultiplexer>(_ => ConnectionMultiplexer.Connect(options));
+            services.TryAddSingleton(new CoordinationOptions { KeyPrefix = configuration["Redis:KeyPrefix"] ?? "oi:" });
+            services.TryAddSingleton<RedisCoordination>();
+        }
+        Func<IServiceProvider, object> resolve = string.IsNullOrWhiteSpace(redis)
+            ? provider => provider.GetRequiredService<MemoryCoordination>()
+            : provider => provider.GetRequiredService<RedisCoordination>();
+        // Caching:Enabled=false leaves IAppCache unregistered, so services read SQL directly (kill switch and benchmark baseline).
+        if (configuration.GetValue("Caching:Enabled", true))
+            services.TryAddSingleton<IAppCache>(provider => (IAppCache)resolve(provider));
+        services.TryAddSingleton<IRequestLock>(provider => (IRequestLock)resolve(provider));
+        services.TryAddSingleton<IAttemptCounter>(provider => (IAttemptCounter)resolve(provider));
     }
 }

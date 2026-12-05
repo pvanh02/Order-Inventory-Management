@@ -12,6 +12,7 @@ try
     var configuration = new ConfigurationBuilder().AddUserSecrets("order-inventory-local")
         .AddEnvironmentVariables().Build();
     var services = new ServiceCollection();
+    services.AddLogging();
     services.AddInfrastructure(configuration);
     await using var provider = services.BuildServiceProvider();
     _ = provider.GetRequiredService<IOptions<JwtOptions>>().Value;

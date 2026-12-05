@@ -40,7 +40,7 @@ publish/
 
 # Local-only tests, scripts, plans and working instructions
 /test/
-/tests/
+# tests/ is public since v2 (CI); scripts, plans and working notes stay local
 /scripts/
 /plan/
 /plans/
