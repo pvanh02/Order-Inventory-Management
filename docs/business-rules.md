@@ -2,7 +2,7 @@
 
 Tài liệu gom toàn bộ business rule **đã quyết định** của API v1 vào một chỗ, nhóm theo miền nghiệp vụ. Đây là bản tổng hợp để tra cứu nhanh; thẩm quyền vẫn thuộc [COMET System Design](system-design.md) (requirement/UC/BR, register quyết định), [README](../README.md) (API, ERD, cách chạy) và source được dẫn. Khi một rule thay đổi, cập nhật owner gốc trước rồi đồng bộ file này.
 
-Các rule có link tới source đã được đối chiếu với code ngày 2026-11-17. Mục [Chưa chốt](#14-chưa-chốt) liệt kê riêng những gì còn Proposed/TBD; không mục nào trong đó là quyết định.
+Các rule có link tới source đã được đối chiếu với code ngày 2026-11-17. Mục [Chưa chốt](#15-chưa-chốt) liệt kê riêng những gì còn Proposed/TBD; không mục nào trong đó là quyết định.
 
 ## Mục lục
 
@@ -19,7 +19,8 @@ Các rule có link tới source đã được đối chiếu với code ngày 20
 11. [Dữ liệu mẫu và khởi động](#11-dữ-liệu-mẫu-và-khởi-động)
 12. [Lỗi, ProblemDetails và retry](#12-lỗi-problemdetails-và-retry)
 13. [Giới hạn và validation dùng chung](#13-giới-hạn-và-validation-dùng-chung)
-14. [Chưa chốt](#14-chưa-chốt)
+14. [Mở rộng v2: Redis, idempotency, rate limit, sự kiện](#14-mở-rộng-v2-redis-idempotency-rate-limit-sự-kiện)
+15. [Chưa chốt](#15-chưa-chốt)
 
 ## 1. Quy ước trạng thái và nguồn
 
@@ -44,6 +45,7 @@ Proposed/TBD không xuất hiện ở các mục 2–13. Cột **Nguồn** dùng
 | P04 | `plans/261102-1836-order-inventory-v1-implementation/phase-04-customers-and-atomic-orders.md` (local-only), Hợp đồng thực thi 4.1/4.2/4.3 |
 | P05 | `plans/261102-1836-order-inventory-v1-implementation/phase-05-order-lifecycle.md` (local-only), Goal và Hợp đồng thực thi 5.1 |
 | P06 | `plans/261102-1836-order-inventory-v1-implementation/phase-06-revenue-reports.md` (local-only), Hợp đồng thực thi |
+| V2 | `plans/261203-0057-v2-redis-and-cv-upgrades/plan.md` (local-only), quyết định D1–D5 (user chốt 2026-12-03) |
 
 ID gốc dùng hệ ID của COMET: R-F/R-T (requirement), UC, BR, AC (tiêu chí nghiệm thu brief), TBD (register quyết định), QA (quality scenario).
 
@@ -54,7 +56,7 @@ ID gốc dùng hệ ID của COMET: R-F/R-T (requirement), UC, BR, AC (tiêu ch�
 | REST API cho một cửa hàng nhỏ: danh mục, sản phẩm, tồn kho, khách hàng, đơn hàng, báo cáo doanh thu. Chỉ có **một kho** | R-F03…R-F07 | R | BRF §1, §4; SD [§1.2](system-design.md#12-scope-and-non-goals) |
 | Ngoài v1: frontend, thanh toán online, nhiều kho, multi-tenant, email/SMS, import/export CSV, message queue, caching, microservices | R-S01 | R | BRF §5; SD §1.2 |
 | Không suy diễn thêm nhà cung cấp, đơn mua hàng, vận chuyển, khuyến mãi, thuế, trả hàng/hoàn tiền hay tự đăng ký tài khoản | R-S01 | R | SD §1.2, [§6.8](system-design.md#68-order-state-model--confirmed--implemented) |
-| Không có refresh token, idempotency key hay tự động retry thao tác ghi | TBD-05, TBD-12 | C | P12R; P04 4.2; P05 |
+| Không có refresh token hay tự động retry thao tác ghi. Idempotency-Key (tùy chọn) chỉ có cho tạo đơn từ v2, xem [mục 14](#14-mở-rộng-v2-redis-idempotency-rate-limit-sự-kiện) | TBD-05, TBD-12, D1 | C | P12R; P04 4.2; P05; V2 |
 | Không có (brief không yêu cầu): khôi phục bản ghi xóa mềm, đặt lại mật khẩu, sửa username, xóa tài khoản, xóa đơn, thao tác hàng loạt, tự hủy đơn Pending theo timeout | R-S01 | R | SD [§4.13](system-design.md#413-uc-usr01--quản-lý-người-dùng-uc-usr0206), [§6.8](system-design.md#68-order-state-model--confirmed--implemented), [§7.6](system-design.md#76-api-surface--current-executable-owners); RM [Kiểm tra](../README.md#kiểm-tra) |
 | V1 chỉ chạy local bằng Docker Compose, không triển khai môi trường thật; backup/restore dữ liệu chưa thuộc v1 | R-S01, R-T11 | R | BRF §8, §9; SD [§7.5](system-design.md#75-local-deployment--selected-verification-tracked-separately) |
 
@@ -240,10 +242,10 @@ Route: `GET /api/v1/reports/revenue/daily`, `/revenue/monthly`, `/top-products` 
 | Mã HTTP: 400 validation, 401 thiếu/sai xác thực (kèm `WWW-Authenticate: Bearer`), 403 thiếu quyền, 404 không tìm thấy, 409 xung đột nghiệp vụ, 503 commit chưa rõ kết quả (kèm `orderId`), 500 lỗi không dự kiến | R-T02 | S | SD §3.4; [GlobalExceptionHandler](../src/OrderInventory.Api/Errors/GlobalExceptionHandler.cs), Program |
 | Không tự động retry thao tác ghi. Lỗi tại commit của tạo/hoàn tất/hủy đơn → 503 `commit_outcome_unknown` + `orderId` + `traceId`; client phải GET đối soát trước khi gửi lại. Mất phản hồi mạng không chứng minh đã rollback | BR-17, TBD-12 | C / S (mã 503) | P04 4.2; P05; OrderService |
 | Deadlock hoặc xung đột đồng thời được phân loại → 409 `write_conflict` | UC-ORD01 | S | SD §4.6; [PersistenceErrors](../src/OrderInventory.Infrastructure/Persistence/PersistenceErrors.cs) |
-| Không có idempotency key cho POST; "mỗi thay đổi một movement" không ngăn request trùng ở tầng HTTP | TBD-12 | C | P04 4.2; SD [§7.7](system-design.md#77-cross-cutting-design-and-architecture-risks) |
+| Ngoài tạo đơn có `Idempotency-Key` (v2), POST không có bảo đảm idempotency; "mỗi thay đổi một movement" không ngăn request trùng ở tầng HTTP | TBD-12, D1 | C | P04 4.2; V2; SD [§7.7](system-design.md#77-cross-cutting-design-and-architecture-risks) |
 | Không đưa mật khẩu, token, khóa ký hay connection string vào code, log, tài liệu; cấu hình qua biến môi trường/user-secrets, `.env.example` chỉ có placeholder | BR-14, R-T13 | R | BRF §8 |
 
-**Danh mục `errorCode`** (S, đối chiếu source): `validation`, `unauthorized`, `forbidden`, `not_found`, `duplicate_username`, `last_active_admin`, `duplicate_sku`, `sku_immutable`, `category_not_empty`, `stock_remaining`, `insufficient_stock`, `stock_overflow`, `invalid_order_state`, `write_conflict`, `report_overflow`, `commit_outcome_unknown`, `internal_error`; lỗi status-code khác dùng `request_failed`. Owner: [AppException](../src/OrderInventory.Application/Common/AppException.cs) và các service đã dẫn.
+**Danh mục `errorCode`** (S, đối chiếu source): `validation`, `idempotency_key_in_progress` (409), `idempotency_key_mismatch` (422), `too_many_attempts` (429), `unauthorized`, `forbidden`, `not_found`, `duplicate_username`, `last_active_admin`, `duplicate_sku`, `sku_immutable`, `category_not_empty`, `stock_remaining`, `insufficient_stock`, `stock_overflow`, `invalid_order_state`, `write_conflict`, `report_overflow`, `commit_outcome_unknown`, `internal_error`; lỗi status-code khác dùng `request_failed`. Owner: [AppException](../src/OrderInventory.Application/Common/AppException.cs) và các service đã dẫn.
 
 ## 13. Giới hạn và validation dùng chung
 
@@ -261,15 +263,32 @@ Giới hạn riêng của từng miền nằm ở mục tương ứng. Các quy 
 | ID trong input/filter phải là số nguyên dương | — | S | CatalogValidation, OrderPricingPolicy |
 | Count/filter/sort/page thực hiện trong SQL, không tải toàn bảng vào memory. Offset paging ổn định với dữ liệu không đổi; không cam kết snapshot xuyên request | BR-16 | S | SD §4.11 |
 
-## 14. Chưa chốt
+## 14. Mở rộng v2: Redis, idempotency, rate limit, sự kiện
+
+User mở scope v2 cho caching và Redis và chốt D1–D5 ngày 2026-12-03.
+
+| Quy tắc | ID gốc | TT | Nguồn |
+|---|---|---|---|
+| Redis không phải nguồn sự thật: tồn kho, trạng thái đơn, khóa idempotency và sự kiện nằm ở SQL Server. Redis lỗi thì hệ thống vẫn đúng | V2 | C | V2 Nguyên tắc |
+| `POST /orders` nhận header `Idempotency-Key` **tùy chọn** (1–64 ký tự chữ/số/`-`/`_`); không gửi thì như v1 | D1 | C / S (định dạng) | V2; [OrderIdempotency](../src/OrderInventory.Application/Orders/OrderIdempotency.cs) |
+| Cùng người gửi + cùng khóa + cùng nội dung trong **24 giờ** → 201 với đúng đơn cũ (header `Idempotent-Replayed: true`), không tạo đơn hay trừ kho lần nữa. Nội dung khác → 422 `idempotency_key_mismatch`. Đang xử lý → 409 `idempotency_key_in_progress` | D1 | C | V2; [OrderService](../src/OrderInventory.Application/Orders/OrderService.cs) |
+| "Cùng nội dung" so trên yêu cầu đã chuẩn hóa (khách + dòng đã gộp theo productId); khóa gắn với người gửi, người khác dùng cùng khóa là yêu cầu khác | D1 | S | OrderIdempotency |
+| Bản ghi khóa ghi **cùng transaction** tạo đơn; quá 24 giờ bị dọn mỗi giờ và khóa dùng lại được | D1 | S | [IdempotencyKeyCleanup](../src/OrderInventory.Api/Hosting/IdempotencyKeyCleanup.cs) |
+| Đăng nhập sai 5 lần / 15 phút theo username + địa chỉ, hoặc quá 30 lần / phút theo địa chỉ → 429 `too_many_attempts` + `Retry-After`, thông báo chung. Không khóa tài khoản; đăng nhập đúng xóa bộ đếm | D2 | C | V2; [LoginThrottle](../src/OrderInventory.Application/Identity/LoginThrottle.cs) |
+| Bộ đếm rate limit lỗi (Redis không phản hồi) → cho đăng nhập (fail-open) | D2 | C | V2; LoginThrottle |
+| Cache trạng thái tài khoản tối đa 30 giây; đổi role/active xóa cache trước và sau commit. Rủi ro đã chấp nhận: nếu lệnh xóa sau commit thất bại, token cũ còn dùng được tối đa 30 giây (nới BR-20 trong trường hợp hẹp này) | D4, BR-20 | C | V2; [AccountStateCache](../src/OrderInventory.Application/Identity/AccountStateCache.cs) |
+| Chỉ cache dữ liệu bất biến hoặc ít đổi: danh sách danh mục (5 phút, xóa khi Admin sửa) và báo cáo của khoảng ngày **đã kết thúc** theo UTC+7 (24 giờ). Không cache sản phẩm (có tồn kho), tồn kho, đơn hàng, báo cáo chứa hôm nay | V2 | S | CatalogService, RevenueReadService |
+| Quyền Admin của báo cáo được kiểm **trước** khi đọc cache | BR-13 | C | RevenueReadService |
+| Sự kiện `OrderCreated`, `OrderCompleted`, `OrderCancelled` ghi vào bảng outbox cùng transaction với thay đổi; rollback thì không có sự kiện. Phát sang Redis Streams ít nhất một lần; consumer khử trùng theo id outbox | D3 | C (Redis Streams) / S (cơ chế) | V2; [OutboxPublisher](../src/OrderInventory.Api/Hosting/OutboxPublisher.cs) |
+
+## 15. Chưa chốt
 
 Các câu hỏi mở trong brief §10 đã được trả lời trong [register quyết định](system-design.md#16-decision-and-tbd-register). Những mục dưới đây **chưa** là quyết định; không triển khai hay báo đã đạt dựa trên chúng.
 
 | Mục | Trạng thái | Nội dung hiện có | Nguồn |
 |---|---|---|---|
-| QA-12 — mục tiêu hiệu năng | Proposed | Ứng viên: 10 client đồng thời × 100 request; 1 000 sản phẩm, 10 000 đơn × 2 dòng; p95 list ≤ 500 ms, report ≤ 2 s. Chưa là SLA, chưa đo | SD [§8.2](system-design.md#82-measurable-quality-scenarios), TBD-14 |
+| QA-12 — mục tiêu hiệu năng | Proposed | Ứng viên: 10 client đồng thời × 100 request; 1 000 sản phẩm, 10 000 đơn × 2 dòng; p95 list ≤ 500 ms, report ≤ 2 s. Đã **đo** ở v2 (xem README), nhưng mục tiêu vẫn chưa được duyệt làm SLA | SD [§8.2](system-design.md#82-measurable-quality-scenarios), TBD-14 |
 | Tải, tần suất sử dụng, SLA (gồm SLA khởi động) | TBD | Chưa có số liệu hay cam kết | SD §3.4, §8.2 (QA-09), TBD-14 |
 | Thời gian lưu log (retention) | TBD | Serilog chỉ ghi console | SD §1.3, §7.5, TBD-14 |
-| Rate limit | TBD | Chưa có | TBD-14; RM [Kiểm tra](../README.md#kiểm-tra) |
 | Retention dữ liệu audit Customer, phân quyền database | Chưa là tính năng v1 | Không có policy | SD §7.7 |
-| Chiến lược retry/idempotency nếu cần sau v1 | Chưa chọn | V1 đã chốt không retry, không idempotency key; nếu thêm phải replay cả transaction và xử lý commit chưa rõ | IC §3.4 |
+| Idempotency cho các POST khác (nhập kho, hoàn tất/hủy đã idempotent theo trạng thái) | Chưa chọn | V2 chỉ áp dụng cho tạo đơn | V2 |

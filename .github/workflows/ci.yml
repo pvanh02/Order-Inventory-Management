@@ -1,0 +1,97 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: "true"
+      DOTNET_CLI_TELEMETRY_OPTOUT: "true"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/packages.lock.json"
+
+      # Throwaway SQL Server and Redis for this run; the SA password is generated here, never stored in the repo.
+      - name: Start SQL Server and Redis
+        run: |
+          password="Ci-$(openssl rand -hex 16)-A1"
+          echo "::add-mask::$password"
+          docker run -d --name sql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD="$password" -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-CU27-ubuntu-22.04@sha256:4402d880dd4c34bfa7d8705e56a86cd6c88da80a1f6bbbe741f999e76264a090
+          docker run -d --name redis -p 6379:6379 \
+            redis:8.4-alpine@sha256:ff72f74e4f471df79ed920aa8bbc35efe72ff8a1f8acdc50aad5dbb9b14a4034
+          echo "ConnectionStrings__Database=Server=127.0.0.1,1433;User Id=sa;Password=$password;Encrypt=True;TrustServerCertificate=True" >> "$GITHUB_ENV"
+          echo "ConnectionStrings__Redis=127.0.0.1:6379" >> "$GITHUB_ENV"
+          for i in $(seq 1 60); do
+            docker exec sql /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$password" -C -Q "SELECT 1" -b >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          echo "SQL Server did not become ready" && exit 1
+
+      - name: Restore (locked)
+        run: |
+          dotnet tool restore
+          dotnet restore OrderInventory.sln --locked-mode
+          for project in tests/*/*.csproj; do dotnet restore "$project" --locked-mode; done
+
+      - name: Build
+        run: dotnet build OrderInventory.sln --no-restore -c Release
+
+      - name: Migration drift
+        run: dotnet ef migrations has-pending-model-changes --project src/OrderInventory.Infrastructure --startup-project tools/OrderInventory.DbMigrator
+
+      - name: Unit tests
+        run: dotnet test tests/OrderInventory.Application.Tests --no-restore -c Release
+
+      - name: SQL and Redis integration tests
+        run: dotnet test tests/OrderInventory.Infrastructure.Tests --no-restore -c Release
+
+      - name: HTTP tests
+        run: dotnet test tests/OrderInventory.Api.Tests --no-restore -c Release
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [backend, web]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build API, migrator and web images
+        run: |
+          docker build --target api -t orderinventory-api:ci .
+          docker build --target migrator -t orderinventory-migrator:ci .
+          docker build -t orderinventory-web:ci web
