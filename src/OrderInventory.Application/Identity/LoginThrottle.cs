@@ -26,10 +26,16 @@ public sealed class LoginThrottle(IAttemptCounter counters, LoginThrottleOptions
     {
         var addressKey = $"login:addr:{address}";
         if (await counters.IncrementAsync(addressKey, options.AddressWindow, cancellationToken) > options.RequestsPerAddress)
+        {
+            AppMetrics.Throttled("address");
             throw new TooManyRequestsException(await RetryAfterAsync(addressKey, options.AddressWindow, cancellationToken));
+        }
         var failureKey = FailureKey(normalizedUser, address);
         if (await counters.GetAsync(failureKey, cancellationToken) >= options.FailuresPerUser)
+        {
+            AppMetrics.Throttled("user");
             throw new TooManyRequestsException(await RetryAfterAsync(failureKey, options.FailureWindow, cancellationToken));
+        }
     }
 
     public Task RecordFailureAsync(string normalizedUser, string address, CancellationToken cancellationToken) =>

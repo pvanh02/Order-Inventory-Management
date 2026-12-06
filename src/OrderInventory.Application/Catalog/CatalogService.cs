@@ -20,7 +20,9 @@ public sealed class CatalogService(ICatalogData data, TimeProvider clock, IAppCa
         if (cache is null) return await data.ListCategoriesAsync(normalized, cancellationToken);
         var version = await cache.GetVersionAsync(CategoryScope, cancellationToken);
         var key = $"categories:{version}:{normalized.Page}:{normalized.PageSize}:{normalized.Sort}:{normalized.Search}";
-        if (await cache.GetAsync<PagedResult<CategoryDto>>(key, cancellationToken) is { } cached) return cached;
+        var cached = await cache.GetAsync<PagedResult<CategoryDto>>(key, cancellationToken);
+        AppMetrics.CacheLookup(CategoryScope, cached is not null);
+        if (cached is not null) return cached;
         var result = await data.ListCategoriesAsync(normalized, cancellationToken);
         await cache.SetAsync(key, result, CategoryTtl, cancellationToken);
         return result;

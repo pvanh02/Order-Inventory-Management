@@ -69,6 +69,7 @@ public sealed class RedisCoordination(IConnectionMultiplexer redis, Coordination
         try { return await operation(); }
         catch (Exception error) when (error is RedisException or TimeoutException or ObjectDisposedException)
         {
+            OrderInventory.Application.Common.AppMetrics.Degraded(what);
             logger.LogWarning("Redis {Operation} failed ({FailureType}); continuing without Redis", what, error.GetType().Name);
             return fallback;
         }

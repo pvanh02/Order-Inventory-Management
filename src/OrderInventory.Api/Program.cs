@@ -1,3 +1,6 @@
+using OpenTelemetry.Metrics;
+using OpenTelemetry.Resources;
+using OpenTelemetry.Trace;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -31,6 +34,23 @@ try
     {
         builder.Services.AddHostedService<OrderInventory.Api.Hosting.OutboxPublisher>();
         builder.Services.AddHostedService<OrderInventory.Api.Hosting.OrderActivityConsumer>();
+    }
+    // Traces and metrics go to an OTLP collector only when OTEL_EXPORTER_OTLP_ENDPOINT is set (see compose.observability.yaml).
+    if (!string.IsNullOrWhiteSpace(builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"]))
+    {
+        builder.Services.AddOpenTelemetry()
+            .ConfigureResource(resource => resource.AddService("order-inventory-api"))
+            .WithTracing(tracing => tracing
+                .AddAspNetCoreInstrumentation(options => options.RecordException = false)
+                .AddHttpClientInstrumentation()
+                .AddSqlClientInstrumentation()
+                .AddOtlpExporter())
+            .WithMetrics(metrics => metrics
+                .AddAspNetCoreInstrumentation()
+                .AddHttpClientInstrumentation()
+                .AddRuntimeInstrumentation()
+                .AddMeter(OrderInventory.Application.Common.AppMetrics.MeterName)
+                .AddOtlpExporter());
     }
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
     builder.Services.AddProblemDetails();

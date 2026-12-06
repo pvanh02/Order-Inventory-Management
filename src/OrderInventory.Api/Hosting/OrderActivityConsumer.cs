@@ -1,3 +1,4 @@
+using OrderInventory.Application.Common;
 using OrderInventory.Infrastructure.Coordination;
 using StackExchange.Redis;
 
@@ -6,7 +7,7 @@ namespace OrderInventory.Api.Hosting;
 /// <summary>
 /// Reference consumer for the order stream: consumer group "order-activity", explicit XACK, pending-entry recovery
 /// after a crash, and deduplication by outbox id because delivery is at least once. It records each event once as
-/// a structured log line; real side effects (notifications, projections) would plug in here.
+/// a structured log line and a metric; real side effects (notifications, projections) would plug in here.
 /// </summary>
 public sealed class OrderActivityConsumer(IConnectionMultiplexer redis, CoordinationOptions options, ILogger<OrderActivityConsumer> logger) : BackgroundService
 {
@@ -51,6 +52,7 @@ public sealed class OrderActivityConsumer(IConnectionMultiplexer redis, Coordina
         if (await db.StringSetAsync($"{options.KeyPrefix}events:seen:{Group}:{id}", "1", TimeSpan.FromDays(2), When.NotExists))
         {
             var type = (string?)entry["type"];
+            AppMetrics.Order("event:" + type);
             logger.LogInformation("Order event {EventType} (outbox {OutboxId}) {Payload}", type, id, (string?)entry["payload"]);
         }
         await db.StreamAcknowledgeAsync(Stream, Group, entry.Id);

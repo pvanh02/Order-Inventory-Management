@@ -18,7 +18,9 @@ public sealed class RevenueReadService(IRevenueQuery data, TimeProvider? clock =
     {
         if (cache is null || !IsClosed(toDate)) return await load();
         var key = $"reports:{await cache.GetVersionAsync(ReportScope, ct)}:{name}";
-        if (await cache.GetAsync<T>(key, ct) is { } cached) return cached;
+        var cached = await cache.GetAsync<T>(key, ct);
+        AppMetrics.CacheLookup(ReportScope, cached is not null);
+        if (cached is not null) return cached;
         var result = await load();
         await cache.SetAsync(key, result, ReportTtl, ct);
         return result;
