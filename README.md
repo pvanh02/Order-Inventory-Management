@@ -4,6 +4,7 @@ REST API ASP.NET Core cho một cửa hàng: đăng nhập JWT, quản trị tà
 
 - [COMET System Design](docs/system-design.md): requirement/UC/BR, quyết định nghiệp vụ đã chốt, executable owners và thiết kế Proposed/TBD còn lại.
 - [Business rules](docs/business-rules.md): toàn bộ nghiệp vụ đã chốt, gom theo miền.
+- [Web frontend](docs/frontend.md) và [design system](docs/design.md).
 
 ![ci](https://github.com/pvanh02/Order-Inventory-Management/actions/workflows/ci.yml/badge.svg)
 
@@ -16,7 +17,7 @@ REST API ASP.NET Core cho một cửa hàng: đăng nhập JWT, quản trị tà
 | Rate limit đăng nhập | Chống dò mật khẩu; không khóa tài khoản | [LoginThrottle](src/OrderInventory.Application/Identity/LoginThrottle.cs) |
 | Outbox + Redis Streams | Phát sự kiện `OrderCreated/Completed/Cancelled` không mất, không phát khi rollback | [OutboxPublisher](src/OrderInventory.Api/Hosting/OutboxPublisher.cs), [OrderActivityConsumer](src/OrderInventory.Api/Hosting/OrderActivityConsumer.cs) |
 | OpenTelemetry + Grafana | Trace/metric thay vì chỉ log console | [compose.observability.yaml](compose.observability.yaml), [dashboard](observability/dashboards/order-inventory.json) |
-| GitHub Actions | Build, drift, unit + SQL/Redis + HTTP, lint/build web, build image | [ci.yml](.github/workflows/ci.yml) |
+| GitHub Actions | Build, drift, unit + SQL/Redis + HTTP, Playwright, build image | [ci.yml](.github/workflows/ci.yml) |
 
 Redis không phải nguồn sự thật: tồn kho và trạng thái đơn vẫn chỉ ở SQL Server. Redis lỗi thì cache bị bỏ qua, rate limit cho qua (fail-open), khóa idempotency dựa vào SQL; không cấu hình `ConnectionStrings:Redis` thì dùng bản in-memory một instance. `Caching__Enabled=false` tắt toàn bộ cache.
 
