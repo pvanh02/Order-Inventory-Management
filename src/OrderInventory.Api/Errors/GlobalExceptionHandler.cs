@@ -15,6 +15,7 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
             NotFoundException => StatusCodes.Status404NotFound,
             ConflictException => StatusCodes.Status409Conflict,
             UnprocessableException => StatusCodes.Status422UnprocessableEntity,
+            TooManyRequestsException => StatusCodes.Status429TooManyRequests,
             CommitOutcomeUnknownException => StatusCodes.Status503ServiceUnavailable,
             _ => StatusCodes.Status500InternalServerError
         };
@@ -22,6 +23,8 @@ public sealed class GlobalExceptionHandler(ILogger<GlobalExceptionHandler> logge
         if (status == StatusCodes.Status500InternalServerError)
             logger.LogError("Unhandled request failure {FailureType}, trace {TraceId}",
                 exception.GetType().Name, context.TraceIdentifier);
+        if (exception is TooManyRequestsException limited)
+            context.Response.Headers.RetryAfter = ((int)Math.Ceiling(limited.RetryAfter.TotalSeconds)).ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (status == StatusCodes.Status401Unauthorized)
             context.Response.Headers.WWWAuthenticate = "Bearer";
         var problem = ProblemResponses.Create(context, status, applicationError?.Code ?? "internal_error",

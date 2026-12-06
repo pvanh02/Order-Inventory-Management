@@ -23,6 +23,13 @@ public sealed class ConflictException : AppException
 /// <summary>Request is well-formed but conflicts with what an earlier request under the same key asked for (422).</summary>
 public sealed class UnprocessableException(string code, string message) : AppException(code, message);
 
+/// <summary>Rate limit reached (429); <see cref="RetryAfter"/> becomes the Retry-After header.</summary>
+public sealed class TooManyRequestsException(TimeSpan retryAfter)
+    : AppException("too_many_attempts", "Too many login attempts. Try again later.")
+{
+    public TimeSpan RetryAfter { get; } = retryAfter;
+}
+
 public sealed class ValidationException(IReadOnlyDictionary<string, string[]> errors)
     : AppException("validation", "One or more validation errors occurred.")
 {
