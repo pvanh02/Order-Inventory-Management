@@ -1,6 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
-using OrderInventory.Application.Abstractions;
+using OrderInventory.Application.Identity;
 
 namespace OrderInventory.Api.Security;
 
@@ -16,10 +16,10 @@ public static class CurrentAccountTokenValidator
             context.Fail("Invalid account token.");
             return;
         }
-        var store = context.HttpContext.RequestServices.GetRequiredService<IUserStore>();
-        var account = await store.FindByIdAsync(id, context.HttpContext.RequestAborted);
+        var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountStateCache>();
+        var account = await accounts.GetAsync(id, context.HttpContext.RequestAborted);
         if (account is null || !account.IsActive || account.TokenVersion != version ||
-            !string.Equals(account.Role.ToString(), principal.FindFirst("role")?.Value, StringComparison.Ordinal))
+            !string.Equals(account.Role, principal.FindFirst("role")?.Value, StringComparison.Ordinal))
             context.Fail("The account token is no longer valid.");
     }
 }

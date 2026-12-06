@@ -37,6 +37,7 @@ public static class DependencyInjection
         services.TryAddSingleton(configuration.GetSection(LoginThrottleOptions.SectionName).Get<LoginThrottleOptions>() ?? new LoginThrottleOptions());
         services.AddScoped<LoginThrottle>();
         services.AddScoped<AuthenticationService>();
+        services.AddScoped<AccountStateCache>();
         services.AddScoped<UserAdministrationService>();
         services.AddScoped<BootstrapSeeder>();
         services.AddScoped<BootstrapSeedService>();

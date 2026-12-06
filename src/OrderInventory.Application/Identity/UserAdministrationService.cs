@@ -4,7 +4,7 @@ using OrderInventory.Domain.Identity;
 
 namespace OrderInventory.Application.Identity;
 
-public sealed class UserAdministrationService(IUserStore users, IPasswordService passwords, TimeProvider clock)
+public sealed class UserAdministrationService(IUserStore users, IPasswordService passwords, TimeProvider clock, AccountStateCache? accounts = null)
 {
     public async Task<PagedResult<UserDto>> ListAsync(Actor actor, UserListQuery query, CancellationToken cancellationToken)
     {
@@ -50,9 +50,11 @@ public sealed class UserAdministrationService(IUserStore users, IPasswordService
         if (user.IsActive && user.Role == UserRole.Admin)
             await EnsureAnotherActiveAdminAsync(cancellationToken);
 
+        await Evict(id);
         user.ChangeRole(role);
         await users.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await Evict(id);
         return user.ToDto();
     }
 
@@ -68,11 +70,16 @@ public sealed class UserAdministrationService(IUserStore users, IPasswordService
         if (user.IsActive && user.Role == UserRole.Admin)
             await EnsureAnotherActiveAdminAsync(cancellationToken);
 
+        await Evict(id);
         user.SetActive(isActive);
         await users.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await Evict(id);
         return user.ToDto();
     }
+
+    // Evict before the change (no reader caches pre-commit state afterwards) and after commit (drop what a racing reader cached).
+    private Task Evict(int id) => accounts?.EvictAsync(id) ?? Task.CompletedTask;
 
     private static void RequireAdmin(Actor actor)
     {
