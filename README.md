@@ -3,8 +3,35 @@
 REST API ASP.NET Core cho một cửa hàng: đăng nhập JWT, quản trị tài khoản, CRUD danh mục/sản phẩm/khách hàng, lịch sử thay đổi khách hàng, sổ tồn kho, tạo đơn nguyên tử, tra cứu đơn có phân trang/lọc/sắp xếp, hoàn tất/hủy đơn có hoàn kho và báo cáo doanh thu ngày/tháng/top sản phẩm chỉ Admin. Kết quả kiểm chứng được giữ trong report thực thi riêng.
 
 - [COMET System Design](docs/system-design.md): requirement/UC/BR, quyết định nghiệp vụ đã chốt, executable owners và thiết kế Proposed/TBD còn lại.
+- [Business rules](docs/business-rules.md): toàn bộ nghiệp vụ đã chốt, gom theo miền.
 
-Tests, scripts hỗ trợ, kế hoạch và hướng dẫn làm việc nội bộ được giữ riêng trên máy, không nằm trong repository này. Solution chỉ chứa các project chạy ứng dụng và migrator.
+![ci](https://github.com/pvanh02/Order-Inventory-Management/actions/workflows/ci.yml/badge.svg)
+
+## V2 — Redis, idempotency, rate limit, quan sát, CI
+
+| Tính năng | Vấn đề giải quyết | Owner |
+|---|---|---|
+| `Idempotency-Key` cho `POST /api/v1/orders` (tùy chọn) | v1 mất phản hồi khi tạo đơn thì client không biết đơn đã lưu chưa; gửi lại có thể tạo trùng và trừ kho hai lần | Khóa lưu trong SQL cùng transaction tạo đơn ([OrderService](src/OrderInventory.Application/Orders/OrderService.cs)); Redis `SET NX` chặn request song song cùng khóa |
+| Cache-aside trên Redis | Danh mục và báo cáo của khoảng ngày đã kết thúc được đọc lặp lại; mỗi request đều đọc SQL để kiểm tài khoản | [CatalogService](src/OrderInventory.Application/Catalog/CatalogService.cs), [RevenueReadService](src/OrderInventory.Application/Reporting/RevenueReadService.cs), [AccountStateCache](src/OrderInventory.Application/Identity/AccountStateCache.cs) |
+| Rate limit đăng nhập | Chống dò mật khẩu; không khóa tài khoản | [LoginThrottle](src/OrderInventory.Application/Identity/LoginThrottle.cs) |
+| Outbox + Redis Streams | Phát sự kiện `OrderCreated/Completed/Cancelled` không mất, không phát khi rollback | [OutboxPublisher](src/OrderInventory.Api/Hosting/OutboxPublisher.cs), [OrderActivityConsumer](src/OrderInventory.Api/Hosting/OrderActivityConsumer.cs) |
+| OpenTelemetry + Grafana | Trace/metric thay vì chỉ log console | [compose.observability.yaml](compose.observability.yaml), [dashboard](observability/dashboards/order-inventory.json) |
+| GitHub Actions | Build, drift, unit + SQL/Redis + HTTP, lint/build web, build image | [ci.yml](.github/workflows/ci.yml) |
+
+Redis không phải nguồn sự thật: tồn kho và trạng thái đơn vẫn chỉ ở SQL Server. Redis lỗi thì cache bị bỏ qua, rate limit cho qua (fail-open), khóa idempotency dựa vào SQL; không cấu hình `ConnectionStrings:Redis` thì dùng bản in-memory một instance. `Caching__Enabled=false` tắt toàn bộ cache.
+
+**Đo trên cùng máy, cùng image, chỉ bật/tắt cache** (k6, 4 kịch bản đồng thời × 10 VU × 100 lần, dataset 1.000 sản phẩm / 10.000 đơn; trung vị 3 lần chạy, ms):
+
+| Request | p95 tắt cache | p95 bật cache |
+|---|---|---|
+| Danh sách sản phẩm | 95.8 | 60.1 |
+| Danh sách đơn | 123.8 | 76.9 |
+| Báo cáo doanh thu 30 ngày đã kết thúc | 81.9 | 36.6 |
+| Tạo đơn | 449.2 | 328.9 |
+
+Danh sách sản phẩm/đơn không được cache; chúng nhanh hơn vì SQL Server bớt tải từ kiểm tra tài khoản và báo cáo. Đây là số đo trên một laptop, không phải SLA. Script: [tests/load/orders-and-reports.js](tests/load/orders-and-reports.js).
+
+Test projects nằm trong `tests/`; scripts hỗ trợ, kế hoạch và hướng dẫn làm việc nội bộ được giữ riêng trên máy. Solution chỉ chứa các project chạy ứng dụng và migrator.
 
 ## Chuẩn bị
 
@@ -38,7 +65,7 @@ docker compose config --quiet
 docker compose up --build -d --wait
 ```
 
-Chạy Compose khi Docker engine đã phản hồi bình thường. Mặc định API ở `http://localhost:8080`, SQL ở `127.0.0.1:14333`; có thể đổi port trong cấu hình local. Compose chờ service `sql` healthy, chạy migrator một lần rồi mới khởi động API. Truy cập [Swagger UI](http://localhost:8080/swagger) hoặc [OpenAPI JSON](http://localhost:8080/swagger/v1/swagger.json) trong Development. UI/spec được phép anonymous **chỉ ở Development**; mọi endpoint nghiệp vụ ngoài login cần JWT.
+Chạy Compose khi Docker engine đã phản hồi bình thường. Mặc định API ở `http://localhost:8080`, SQL ở `127.0.0.1:14333`, Redis ở `127.0.0.1:16379`; có thể đổi port trong cấu hình local. Compose chờ service `sql` healthy, chạy migrator một lần, chờ `redis` healthy rồi mới khởi động API. Truy cập [Swagger UI](http://localhost:8080/swagger) hoặc [OpenAPI JSON](http://localhost:8080/swagger/v1/swagger.json) trong Development. UI/spec được phép anonymous **chỉ ở Development**; mọi endpoint nghiệp vụ ngoài login cần JWT.
 
 Đọc thông tin đăng nhập Admin/Staff từ `.env` **riêng trên máy** để dùng Swagger/HTTP client. Không đưa mật khẩu, hash hay token vào tài liệu, log, ảnh chụp hoặc báo cáo. `.env.example` chỉ là mẫu cấu hình, không chứa thông tin đăng nhập dùng được.
 
@@ -66,7 +93,7 @@ Contract DTO/validation thuộc [Application Identity](src/OrderInventory.Applic
 
 | Method | Route | UC | Quyền / kết quả thành công |
 |---|---|---|---|
-| POST | `/api/v1/auth/login` | UC-AUTH01 | Username + password; 200 `LoginResult` |
+| POST | `/api/v1/auth/login` | UC-AUTH01 | Username + password; 200 `LoginResult`; 429 khi vượt rate limit |
 | GET | `/api/v1/users` | UC-USR02 | Admin; 200 danh sách phân trang |
 | GET | `/api/v1/users/{id}` | UC-USR03 | Admin; 200 `UserDto` |
 | POST | `/api/v1/users` | UC-USR04 | Admin; 201 `UserDto` và Location |
@@ -270,7 +297,15 @@ Dùng `fromDate` và `toDate` dạng `YYYY-MM-DD`; khoảng gồm ngày đầu, 
 
 ## Kiểm tra
 
-Repository không phân phối test projects. Kiểm tra build bằng các lệnh ở phần chuẩn bị; kiểm tra model/migration bằng:
+Test projects nằm trong `tests/` (unit, SQL Server + Redis integration, HTTP) và chạy trong [CI](.github/workflows/ci.yml). Chạy local cần `ConnectionStrings__Database` (SQL test, ví dụ SQL của Compose) qua biến môi trường hoặc user-secrets; Redis mặc định `127.0.0.1:16379`:
+
+```powershell
+dotnet test tests/OrderInventory.Application.Tests
+dotnet test tests/OrderInventory.Infrastructure.Tests
+dotnet test tests/OrderInventory.Api.Tests
+```
+
+Quan sát hệ thống: `docker compose -f compose.yaml -f compose.observability.yaml up -d --wait`, mở Grafana `http://localhost:3000`, dashboard **Order & Inventory API**. Kiểm tra build bằng các lệnh ở phần chuẩn bị; kiểm tra model/migration bằng:
 
 ```powershell
 dotnet ef migrations has-pending-model-changes --project src/OrderInventory.Infrastructure --startup-project tools/OrderInventory.DbMigrator
@@ -278,6 +313,6 @@ dotnet ef migrations has-pending-model-changes --project src/OrderInventory.Infr
 
 Sau khi Compose ready, dùng Swagger kiểm tra đăng nhập Admin/Staff, Admin gọi `GET /api/v1/users` trả 200 và Staff gọi cùng endpoint trả 403. Admin đối chiếu bộ dữ liệu báo cáo bằng khoảng và oracle ở phần báo cáo; tạo đơn rồi complete/cancel để quan sát state/kho/history. Các thao tác smoke thay đổi dữ liệu local, nên dùng project riêng khi cần giữ dữ liệu demo.
 
-`dotnet test` ở solution phân phối này không chạy các suite được giữ riêng trên máy và không phải bằng chứng AC-10. Unit kiểm service/policy; các bảo đảm rollback, FK/unique, đồng thời và ledger cần SQL Server thật; HTTP tests kiểm JWT/quyền/DTO/ProblemDetails. Evidence unit/SQL/HTTP, race có đồng bộ và clean/restart Compose nằm trong report thực thi riêng. Không suy ra suite pass từ build hoặc Swagger smoke.
+`dotnet test` trên `OrderInventory.sln` không gồm test projects; chạy từng project như trên. Unit kiểm service/policy; các bảo đảm rollback, FK/unique, đồng thời và ledger cần SQL Server thật; HTTP tests kiểm JWT/quyền/DTO/ProblemDetails. Không suy ra suite pass từ build hoặc Swagger smoke.
 
-V1 chỉ chạy local, không gồm frontend, thanh toán online hay multi-tenant. Không có idempotency key/automatic write retry, refresh token, restore soft delete hoặc reset password API. SLA, workload/latency QA-12, log retention và rate limit còn TBD; query-plan evidence không phải benchmark.
+Chỉ chạy local, không gồm thanh toán online hay multi-tenant. Không có automatic write retry, refresh token, restore soft delete hoặc reset password API. SLA và log retention còn TBD; số đo ở phần V2 là benchmark trên một máy, không phải SLA.
