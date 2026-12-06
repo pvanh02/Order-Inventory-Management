@@ -83,6 +83,9 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Playwright E2E (mocked API)
+        run: npm run test:e2e
 
   images:
     runs-on: ubuntu-latest
