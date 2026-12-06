@@ -6,13 +6,27 @@ using OrderInventory.Domain.Inventory;
 
 namespace OrderInventory.Application.Catalog;
 
-public sealed class CatalogService(ICatalogData data, TimeProvider clock)
+public sealed class CatalogService(ICatalogData data, TimeProvider clock, IAppCache? cache = null)
 {
-    public Task<PagedResult<CategoryDto>> ListCategoriesAsync(Actor actor, CategoryListQuery query, CancellationToken cancellationToken)
+    // Category pages are read on every catalog screen and change only by Admin edits. Products are not cached:
+    // their DTO carries on-hand stock, which changes with every order.
+    internal const string CategoryScope = "categories";
+    private static readonly TimeSpan CategoryTtl = TimeSpan.FromMinutes(5);
+
+    public async Task<PagedResult<CategoryDto>> ListCategoriesAsync(Actor actor, CategoryListQuery query, CancellationToken cancellationToken)
     {
         CatalogValidation.Reader(actor);
-        return data.ListCategoriesAsync(CatalogValidation.Query(query), cancellationToken);
+        var normalized = CatalogValidation.Query(query);
+        if (cache is null) return await data.ListCategoriesAsync(normalized, cancellationToken);
+        var version = await cache.GetVersionAsync(CategoryScope, cancellationToken);
+        var key = $"categories:{version}:{normalized.Page}:{normalized.PageSize}:{normalized.Sort}:{normalized.Search}";
+        if (await cache.GetAsync<PagedResult<CategoryDto>>(key, cancellationToken) is { } cached) return cached;
+        var result = await data.ListCategoriesAsync(normalized, cancellationToken);
+        await cache.SetAsync(key, result, CategoryTtl, cancellationToken);
+        return result;
     }
+
+    private Task CategoriesChangedAsync() => cache?.BumpVersionAsync(CategoryScope, CancellationToken.None) ?? Task.CompletedTask;
 
     public async Task<CategoryDto> GetCategoryAsync(Actor actor, int id, CancellationToken cancellationToken)
     {
@@ -29,6 +43,7 @@ public sealed class CatalogService(ICatalogData data, TimeProvider clock)
         data.Add(category);
         await data.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await CategoriesChangedAsync();
         return Map(category);
     }
 
@@ -41,6 +56,7 @@ public sealed class CatalogService(ICatalogData data, TimeProvider clock)
         category.Update(cleaned.Name, cleaned.Description);
         await data.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await CategoriesChangedAsync();
         return Map(category);
     }
 
@@ -55,6 +71,7 @@ public sealed class CatalogService(ICatalogData data, TimeProvider clock)
         category.Delete();
         await data.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
+        await CategoriesChangedAsync();
     }
 
     public Task<PagedResult<ProductDto>> ListProductsAsync(Actor actor, ProductListQuery query, CancellationToken cancellationToken)

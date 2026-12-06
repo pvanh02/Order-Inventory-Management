@@ -165,7 +165,9 @@ internal sealed class CatalogFake : ICatalogData, IInventoryWriter, IInventoryDa
     public Task SaveChangesAsync(CancellationToken cancellationToken)
     { Events.Add("save"); return ++saveNumber == FailSaveNumber ? Task.FromException(new InvalidOperationException("Injected save failure")) : Task.CompletedTask; }
     public Task<ProductDto?> ReadProductAsync(int id, CancellationToken cancellationToken) => Task.FromResult<ProductDto?>(new(id, Product.CategoryId, Product.Sku, Product.Name, Product.Description, Product.UnitPrice, OnHand, Product.CreatedAt));
-    public Task<PagedResult<CategoryDto>> ListCategoriesAsync(CategoryListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+    public int CategoryListCalls { get; private set; }
+    public Task<PagedResult<CategoryDto>> ListCategoriesAsync(CategoryListQuery query, CancellationToken cancellationToken)
+    { CategoryListCalls++; return Task.FromResult(new PagedResult<CategoryDto>([new(1, Category.Name, null, Category.CreatedAt)], query.Page, query.PageSize, 1)); }
     public Task<PagedResult<ProductDto>> ListProductsAsync(ProductListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<InventoryDto>> ListAsync(InventoryListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
     public Task<PagedResult<MovementDto>> MovementsAsync(MovementListQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();

@@ -23,6 +23,12 @@ try
     await scope.ServiceProvider.GetRequiredService<CatalogSeedService>().SeedAsync();
     await scope.ServiceProvider.GetRequiredService<OrderSeedService>().SeedAsync();
     await scope.ServiceProvider.GetRequiredService<RevenueSeedService>().SeedAsync();
+    // Seeds may insert back-dated completions and catalog rows; drop any cached read models built from an older database.
+    if (scope.ServiceProvider.GetService<OrderInventory.Application.Abstractions.IAppCache>() is { } cache)
+    {
+        await cache.BumpVersionAsync("reports", CancellationToken.None);
+        await cache.BumpVersionAsync("categories", CancellationToken.None);
+    }
     Console.WriteLine("Database migration and bootstrap completed.");
     return 0;
 }
