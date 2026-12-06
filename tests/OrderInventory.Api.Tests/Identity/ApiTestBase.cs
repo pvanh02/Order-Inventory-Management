@@ -87,6 +87,8 @@ public abstract class ApiTestBase : IAsyncLifetime
             builder.UseEnvironment(environment);
             foreach (var pair in sql.Configuration.AsEnumerable().Where(pair => pair.Value is not null))
                 builder.UseSetting(pair.Key, pair.Value);
+            // When Redis is configured (CI), isolate each host so login counters and cached accounts never leak between test classes.
+            builder.UseSetting("Redis:KeyPrefix", $"test:{Guid.NewGuid():N}:");
             foreach (var pair in settings ?? new Dictionary<string, string>())
                 builder.UseSetting(pair.Key, pair.Value);
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddConfiguration(sql.Configuration));
