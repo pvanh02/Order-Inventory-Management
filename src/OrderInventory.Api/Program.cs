@@ -26,6 +26,12 @@ try
         .ReadFrom.Configuration(context.Configuration).Enrich.FromLogContext().WriteTo.Console());
     builder.Services.AddInfrastructure(builder.Configuration);
     builder.Services.AddHostedService<OrderInventory.Api.Hosting.IdempotencyKeyCleanup>();
+    // Outbox publishing and the stream consumer need Redis; without it events stay in the outbox table.
+    if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("Redis")))
+    {
+        builder.Services.AddHostedService<OrderInventory.Api.Hosting.OutboxPublisher>();
+        builder.Services.AddHostedService<OrderInventory.Api.Hosting.OrderActivityConsumer>();
+    }
     builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
     builder.Services.AddProblemDetails();
     builder.Services.AddControllers().ConfigureApiBehaviorOptions(options =>

@@ -235,6 +235,13 @@ erDiagram
         int OrderId FK
         datetimeoffset CreatedAt "kept 24 hours"
     }
+    OutboxMessages {
+        bigint Id PK
+        varchar Type "OrderCreated, OrderCompleted, OrderCancelled"
+        nvarchar Payload "JSON"
+        datetimeoffset OccurredAt
+        datetimeoffset PublishedAt "null until sent to the Redis stream"
+    }
     SeedHistory {
         int Id PK
         nvarchar SeedVersion "unique with SeedUnitKey"

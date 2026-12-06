@@ -6,7 +6,7 @@ using OrderInventory.Domain.Orders;
 
 namespace OrderInventory.Application.Orders;
 
-public sealed class OrderService(IOrderData data, ICustomerData customers, ICatalogData catalog, IInventoryWriter writer, TimeProvider clock, IRequestLock? locks = null)
+public sealed class OrderService(IOrderData data, ICustomerData customers, ICatalogData catalog, IInventoryWriter writer, TimeProvider clock, IRequestLock? locks = null, IOutbox? outbox = null)
 {
     public Task<PagedResult<OrderSummaryDto>> ListAsync(Actor actor, OrderListQuery query, CancellationToken cancellationToken)
     {
@@ -75,10 +75,9 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
             await data.DeleteIdempotencyKeysAsync(clock.GetUtcNow() - OrderIdempotency.Retention, actor.UserId, expiredKey.Key, cancellationToken);
         var result = await CreateCoreAsync(actor, customerId, normalized, cancellationToken);
         if (idempotency is { } record)
-        {
             data.Add(OrderIdempotencyKey.Create(actor.UserId, record.Key, record.Hash, result.Id, clock.GetUtcNow()));
-            await data.SaveChangesAsync(cancellationToken);
-        }
+        outbox?.Enqueue(OrderEventTypes.Created, Event(result), result.CreatedAt);
+        if (idempotency is not null || outbox is not null) await data.SaveChangesAsync(cancellationToken);
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(result.Id); }
@@ -95,6 +94,11 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         if (!await data.TryCompleteAsync(id, actor.UserId, clock.GetUtcNow(), cancellationToken))
             throw new ConflictException("invalid_order_state", "The order state changed before completion.");
         var result = await data.ReadAsync(id, cancellationToken) ?? throw new InvalidOperationException("The completed order is missing.");
+        if (outbox is not null)
+        {
+            outbox.Enqueue(OrderEventTypes.Completed, Event(result), result.CompletedAt ?? clock.GetUtcNow());
+            await data.SaveChangesAsync(cancellationToken);
+        }
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(id); }
@@ -117,6 +121,7 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         var order = await data.ReadAsync(id, cancellationToken) ?? throw new InvalidOperationException("The cancelled order is missing.");
         foreach (var line in order.Lines.OrderBy(line => line.ProductId))
             await writer.ApplyAsync(new(line.ProductId, line.Quantity, MovementType.CancellationReturn, actor.UserId, reason, now, line.Id), cancellationToken);
+        outbox?.Enqueue(OrderEventTypes.Cancelled, Event(order) with { Status = "Cancelled" }, now);
         await data.SaveChangesAsync(cancellationToken);
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
@@ -154,6 +159,8 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         var result = await data.ReadAsync(order.Id, cancellationToken) ?? throw new InvalidOperationException("The saved order is missing.");
         return result;
     }
+
+    private static OrderEvent Event(OrderDto order) => new(order.Id, order.CustomerId, order.CreatedBy, order.Total, order.Status);
 
     private static void Authorize(Actor actor)
     {
