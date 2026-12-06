@@ -18,6 +18,7 @@ const messages: Record<string, string> = {
   commit_outcome_unknown: 'Chưa rõ đơn đã được lưu hay chưa. Bấm "Thử lại" để gửi lại an toàn (không tạo đơn trùng), hoặc mở đơn để kiểm tra.',
   idempotency_key_in_progress: 'Yêu cầu tạo đơn này đang được xử lý. Đợi vài giây rồi thử lại.',
   idempotency_key_mismatch: 'Nội dung đơn đã thay đổi so với lần gửi trước. Đóng hộp thoại và tạo đơn mới.',
+  too_many_attempts: 'Đăng nhập sai quá nhiều lần. Vui lòng thử lại sau.',
 }
 
 export interface ErrorView { message: string; fields: string[]; code?: string; orderId?: number }

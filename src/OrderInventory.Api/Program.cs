@@ -89,6 +89,17 @@ try
 
     var app = builder.Build();
     _ = app.Services.GetRequiredService<IOptions<JwtOptions>>().Value;
+    // Opt-in: trust X-Forwarded-For only from configured proxy networks (e.g. the web nginx), so login rate limits
+    // see the real client address. Enable only when clients cannot reach the API directly, or they could spoof it.
+    var trusted = app.Configuration.GetSection("ReverseProxy:TrustedNetworks").Get<string[]>() ?? [];
+    if (trusted.Length > 0)
+    {
+        var forwarded = new ForwardedHeadersOptions { ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor, ForwardLimit = 1 };
+        forwarded.KnownIPNetworks.Clear();
+        forwarded.KnownProxies.Clear();
+        foreach (var network in trusted) forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+        app.UseForwardedHeaders(forwarded);
+    }
     app.UseExceptionHandler();
     app.UseStatusCodePages(async context =>
     {

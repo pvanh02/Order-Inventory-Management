@@ -34,6 +34,8 @@ public static class DependencyInjection
         services.AddScoped<ISeedHistoryStore, EfSeedHistoryStore>();
         services.AddSingleton<IPasswordService, PasswordService>();
         services.AddScoped<ITokenIssuer, JwtTokenIssuer>();
+        services.TryAddSingleton(configuration.GetSection(LoginThrottleOptions.SectionName).Get<LoginThrottleOptions>() ?? new LoginThrottleOptions());
+        services.AddScoped<LoginThrottle>();
         services.AddScoped<AuthenticationService>();
         services.AddScoped<UserAdministrationService>();
         services.AddScoped<BootstrapSeeder>();
