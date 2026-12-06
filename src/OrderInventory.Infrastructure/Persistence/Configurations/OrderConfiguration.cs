@@ -65,3 +65,15 @@ internal sealed class OrderIdempotencyKeyConfiguration : IEntityTypeConfiguratio
         entity.HasOne<Order>().WithMany().HasForeignKey(item => item.OrderId).OnDelete(DeleteBehavior.Restrict);
     }
 }
+
+internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<OutboxMessage>
+{
+    public void Configure(EntityTypeBuilder<OutboxMessage> entity)
+    {
+        entity.ToTable("OutboxMessages");
+        entity.HasKey(item => item.Id);
+        entity.Property(item => item.Type).HasMaxLength(100).IsUnicode(false);
+        // Publisher scans unpublished rows in id order.
+        entity.HasIndex(item => item.Id).HasFilter("[PublishedAt] IS NULL").HasDatabaseName("IX_OutboxMessages_Unpublished");
+    }
+}

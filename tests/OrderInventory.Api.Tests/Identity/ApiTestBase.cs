@@ -27,7 +27,7 @@ public abstract class ApiTestBase : IAsyncLifetime
     {
         await Sql.InitializeAsync();
         await Sql.SeedAsync();
-        factory = new IdentityApiFactory(Sql, "Development");
+        factory = new IdentityApiFactory(Sql, "Development", Settings);
         Client = factory.CreateClient();
     }
 
@@ -37,6 +37,10 @@ public abstract class ApiTestBase : IAsyncLifetime
         if (factory is not null) await factory.DisposeAsync();
         await Sql.DisposeAsync();
     }
+
+    /// <summary>Extra configuration for a test class (for example a Redis connection).</summary>
+    protected virtual IReadOnlyDictionary<string, string> Settings => new Dictionary<string, string>();
+    protected IServiceProvider Services => factory!.Services;
 
     protected async Task<LoginResult> LoginAsync(string role = "Admin")
     {
@@ -76,12 +80,14 @@ public abstract class ApiTestBase : IAsyncLifetime
     protected static HttpRequestMessage JsonRequest(HttpMethod method, string path, object? body = null) =>
         new(method, path) { Content = body is null ? null : JsonContent.Create(body) };
 
-    protected sealed class IdentityApiFactory(SqlServerFixture sql, string environment) : WebApplicationFactory<Program>
+    protected sealed class IdentityApiFactory(SqlServerFixture sql, string environment, IReadOnlyDictionary<string, string>? settings = null) : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             builder.UseEnvironment(environment);
             foreach (var pair in sql.Configuration.AsEnumerable().Where(pair => pair.Value is not null))
+                builder.UseSetting(pair.Key, pair.Value);
+            foreach (var pair in settings ?? new Dictionary<string, string>())
                 builder.UseSetting(pair.Key, pair.Value);
             builder.ConfigureAppConfiguration((_, configuration) => configuration.AddConfiguration(sql.Configuration));
             builder.ConfigureTestServices(services =>
