@@ -4,9 +4,43 @@ using OrderInventory.Application.Identity;
 
 namespace OrderInventory.Application.Reporting;
 
-public sealed class RevenueReadService(IRevenueQuery data)
+public sealed class RevenueReadService(IRevenueQuery data, TimeProvider? clock = null, IAppCache? cache = null)
 {
-    public async Task<RevenueReport> RevenueAsync(Actor actor, RevenueQuery query, bool monthly, CancellationToken ct)
+    internal const string ReportScope = "reports";
+    private static readonly TimeSpan ReportTtl = TimeSpan.FromHours(24);
+
+    // A range that ended before today's Vietnam date can no longer change: completions are terminal and are
+    // stamped with the server's current time, so only today's bucket keeps moving.
+    private bool IsClosed(DateOnly toDate) =>
+        clock is not null && toDate <= DateOnly.FromDateTime(clock.GetUtcNow().ToOffset(TimeSpan.FromHours(7)).DateTime);
+
+    private async Task<T> CachedAsync<T>(string name, DateOnly toDate, Func<Task<T>> load, CancellationToken ct) where T : class
+    {
+        if (cache is null || !IsClosed(toDate)) return await load();
+        var key = $"reports:{await cache.GetVersionAsync(ReportScope, ct)}:{name}";
+        if (await cache.GetAsync<T>(key, ct) is { } cached) return cached;
+        var result = await load();
+        await cache.SetAsync(key, result, ReportTtl, ct);
+        return result;
+    }
+
+    public Task<RevenueReport> RevenueAsync(Actor actor, RevenueQuery query, bool monthly, CancellationToken ct)
+    {
+        RevenuePolicy.Range(actor, query.FromDate, query.ToDate); // authorize and validate before any cache read
+        return CachedAsync($"revenue:{(monthly ? "month" : "day")}:{query.FromDate:yyyy-MM-dd}:{query.ToDate:yyyy-MM-dd}", query.ToDate,
+            () => LoadRevenueAsync(actor, query, monthly, ct), ct);
+    }
+
+    public Task<TopProductsReport> TopAsync(Actor actor, TopProductsQuery query, CancellationToken ct)
+    {
+        RevenuePolicy.Range(actor, query.FromDate, query.ToDate);
+        if (query.TopN is < 1 or > 100)
+            throw new ValidationException(new Dictionary<string, string[]> { ["topN"] = ["Use 1..100, default 10."] });
+        return CachedAsync($"top:{query.FromDate:yyyy-MM-dd}:{query.ToDate:yyyy-MM-dd}:{query.TopN}", query.ToDate,
+            () => LoadTopAsync(actor, query, ct), ct);
+    }
+
+    private async Task<RevenueReport> LoadRevenueAsync(Actor actor, RevenueQuery query, bool monthly, CancellationToken ct)
     {
         var (from, to) = RevenuePolicy.Range(actor, query.FromDate, query.ToDate);
         var rows = await data.BucketsAsync(from, to, monthly, ct);
@@ -25,7 +59,7 @@ public sealed class RevenueReadService(IRevenueQuery data)
         }
         return new(query.FromDate, query.ToDate, monthly ? "month" : "day", RevenuePolicy.Zone, "VND", "Completed / CompletedAt", total, count, items);
     }
-    public async Task<TopProductsReport> TopAsync(Actor actor, TopProductsQuery query, CancellationToken ct)
+    private async Task<TopProductsReport> LoadTopAsync(Actor actor, TopProductsQuery query, CancellationToken ct)
     {
         var (from, to) = RevenuePolicy.Range(actor, query.FromDate, query.ToDate);
         if (query.TopN is < 1 or > 100)
