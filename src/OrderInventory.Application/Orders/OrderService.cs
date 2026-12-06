@@ -35,14 +35,14 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         if (key is null) return (await CreateOnceAsync(actor, request.CustomerId, normalized, null, cancellationToken), false);
 
         var hash = OrderIdempotency.Hash(request.CustomerId, normalized);
-        if (await ReplayAsync(actor, key, hash, cancellationToken) is { } earlier) return (earlier, true);
+        if (await ReplayAsync(actor, key, hash, cancellationToken) is { } earlier) { AppMetrics.Order("replayed"); return (earlier, true); }
         // Redis only rejects a parallel duplicate early; the SQL key row below is what guarantees one order.
         var lockKey = $"idem:{actor.UserId}:{key}";
         if (locks is not null && !await locks.TryAcquireAsync(lockKey, OrderIdempotency.InFlightLock, cancellationToken))
             throw new ConflictException("idempotency_key_in_progress", "A request with this Idempotency-Key is still being processed.");
         try
         {
-            if (await ReplayAsync(actor, key, hash, cancellationToken) is { } raced) return (raced, true);
+            if (await ReplayAsync(actor, key, hash, cancellationToken) is { } raced) { AppMetrics.Order("replayed"); return (raced, true); }
             return (await CreateOnceAsync(actor, request.CustomerId, normalized, (key, hash), cancellationToken), false);
         }
         catch (ConflictException error) when (error.Code == "duplicate_idempotency_key")
@@ -50,6 +50,7 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
             // A concurrent request with the same key committed first (possible when Redis was unavailable).
             var winner = await ReplayAsync(actor, key, hash, cancellationToken);
             if (winner is null) throw;
+            AppMetrics.Order("replayed");
             return (winner, true);
         }
         finally
@@ -81,6 +82,7 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(result.Id); }
+        AppMetrics.Order("created");
         return result;
     }
 
@@ -102,6 +104,7 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(id); }
+        AppMetrics.Order("completed");
         return result;
     }
 
@@ -126,6 +129,7 @@ public sealed class OrderService(IOrderData data, ICustomerData customers, ICata
         try { await transaction.CommitAsync(cancellationToken); }
         catch (ConflictException) { throw; }
         catch (Exception) { throw new CommitOutcomeUnknownException(id); }
+        AppMetrics.Order("cancelled");
         return order;
     }
 

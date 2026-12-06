@@ -18,7 +18,12 @@ public sealed class AccountStateCache(IUserStore users, IAppCache? cache = null)
 
     public async Task<AccountState?> GetAsync(int id, CancellationToken cancellationToken)
     {
-        if (cache is not null && await cache.GetAsync<AccountState>(Key(id), cancellationToken) is { } cached) return cached;
+        if (cache is not null)
+        {
+            var cached = await cache.GetAsync<AccountState>(Key(id), cancellationToken);
+            Common.AppMetrics.CacheLookup("accounts", cached is not null);
+            if (cached is not null) return cached;
+        }
         var account = await users.FindByIdAsync(id, cancellationToken);
         if (account is null) return null;
         var state = new AccountState(account.Role.ToString(), account.IsActive, account.TokenVersion);
